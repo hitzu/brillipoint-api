@@ -116,8 +116,15 @@ public_url=$(read_dev_url "$public") || fail "Could not verify public r2.dev sta
 cors_is_missing_error() {
   local bucket=$1
   awk -v endpoint="/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/$bucket/cors" \
-    -v listing="Listing CORS rules for bucket '$bucket'..." '
-      { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, "") }
+    -v listing="Listing CORS rules for bucket '$bucket'..." \
+    -v esc="$(printf '\033')" '
+      # Wrangler 4.169.0 forces esbuild color output even with NO_COLOR.
+      # Remove only ANSI SGR styling; leave other control sequences unreadable.
+      {
+        gsub(esc "[[][0-9;]*m", "")
+        sub(/^[[:space:]]+/, "")
+        sub(/[[:space:]]+$/, "")
+      }
       $0 == "" || $0 == listing { next }
       /^⛅️?[[:space:]]+wrangler [0-9]+\.[0-9]+\.[0-9]+$/ || /^(─)+$/ { next }
       $0 == "If you think this is a bug, please open an issue at:" ||

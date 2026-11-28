@@ -41,14 +41,14 @@ case "$5/$6" in
     elif [[ ${DRIFT:-} == network ]]; then
       printf 'Connection interrupted.\n' >&2
       exit 1
-    elif [[ ${DRIFT:-} == mixed-network || ${DRIFT:-} == mixed-policy ]]; then
+    elif [[ ${DRIFT:-} == mixed-network || ${DRIFT:-} == mixed-policy || ${DRIFT:-} == non-sgr ]]; then
       printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
-      printf '  The CORS configuration does not exist. [code: 10059]\n' >&2
-      if [[ $DRIFT == mixed-network ]]; then
-        printf 'Connection interrupted.\n' >&2
-      else
-        printf 'allowed_origins: https://existing.example\n' >&2
-      fi
+      printf '  \033[1mThe CORS configuration does not exist.\033[0m [code: 10059]\n' >&2
+      case "$DRIFT" in
+        mixed-network) printf '\033[31mConnection interrupted.\033[m\n' >&2 ;;
+        mixed-policy) printf '\033[1mallowed_origins: https://existing.example\033[0m\n' >&2 ;;
+        non-sgr) printf '\033[2K' >&2 ;;
+      esac
       exit 1
     elif [[ ${DRIFT:-} == mixed-code ]]; then
       printf '  The CORS configuration does not exist. [code: 10059]\nAccess denied. [code: 10003]\n' >&2
@@ -67,8 +67,13 @@ case "$5/$6" in
       printf "There is no CORS configuration defined for bucket '%s'.\n" "$bucket"
     else
       printf "⛅️ wrangler 4.169.0\n────────────────────\nListing CORS rules for bucket '%s'...\n" "$bucket"
-      printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
-      printf '  The CORS configuration does not exist. [code: 10059]\n\n' >&2
+      if [[ ${EMPTY_STYLE:-} == plain-error ]]; then
+        printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
+        printf '  The CORS configuration does not exist. [code: 10059]\n\n' >&2
+      else
+        printf '\033[31m✘ \033[0m[\033[31;1mERROR\033[0m] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
+        printf '  \033[1mThe CORS configuration does not exist.\033[0m [code: 10059]\033[m\n\n' >&2
+      fi
       printf '  If you think this is a bug, please open an issue at:\n' >&2
       printf '  https://github.com/cloudflare/workers-sdk/issues/new/choose\n\n' >&2
       printf '🪵  Logs were written to "/tmp/wrangler-offline-test.log"\n' >&2
@@ -101,7 +106,7 @@ run 2 --origin 'http://localhost:99999'
 ACCOUNT=wrong run 2 --apply
 [[ ! -e "$scratch/trace" ]]
 
-for drift in custom exposed cors unknown-domain unknown-url unknown-cors auth network mixed-code wrong-message mixed-network mixed-policy; do
+for drift in custom exposed cors unknown-domain unknown-url unknown-cors auth network mixed-code wrong-message mixed-network mixed-policy non-sgr; do
   DRIFT="$drift" run 1 --apply
   [[ -z "$(ls -A "$scratch/state")" ]]
 done
@@ -124,7 +129,12 @@ run 1 --apply
 mv "$scratch/state" "$scratch/provider-error-state"
 mv "$scratch/trace" "$scratch/provider-error-trace"
 mkdir "$scratch/state"
-EMPTY_STYLE=success run 0 --apply
-[[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
-[[ $(grep -c '^dev-url enable ' "$scratch/trace") == 1 ]]
+for style in success plain-error; do
+  EMPTY_STYLE="$style" run 0 --apply
+  [[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
+  [[ $(grep -c '^dev-url enable ' "$scratch/trace") == 1 ]]
+  mv "$scratch/state" "$scratch/$style-state"
+  mv "$scratch/trace" "$scratch/$style-trace"
+  mkdir "$scratch/state"
+done
 printf 'Local R2 CORS and public access: all offline checks passed.\n'
