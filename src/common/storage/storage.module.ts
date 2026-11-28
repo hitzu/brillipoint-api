@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
 
-import { StorageService } from './storage.service';
+import { StoragePort } from './storage.port';
+import { SupabaseStorageAdapter } from './supabase-storage.adapter';
 
 @Module({
-  providers: [StorageService],
-  exports: [StorageService],
+  providers: [
+    SupabaseStorageAdapter,
+    { provide: StoragePort, useExisting: SupabaseStorageAdapter },
+  ],
+  exports: [StoragePort, SupabaseStorageAdapter],
 })
 export class StorageModule {}

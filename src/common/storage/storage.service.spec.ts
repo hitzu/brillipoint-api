@@ -13,6 +13,8 @@ describe('StorageService', () => {
   let storageCreateSignedUrl: jest.Mock;
   let storageCreateSignedUploadUrl: jest.Mock;
   let storageFrom: jest.Mock;
+  let storageList: jest.Mock;
+  let storageRemove: jest.Mock;
   let supabaseClient: {
     storage: {
       from: jest.Mock;
@@ -25,7 +27,11 @@ describe('StorageService', () => {
   beforeEach(() => {
     storageCreateSignedUrl = jest.fn();
     storageCreateSignedUploadUrl = jest.fn();
+    storageList = jest.fn();
+    storageRemove = jest.fn();
     storageFrom = jest.fn(() => ({
+      list: storageList,
+      remove: storageRemove,
       createSignedUrl: storageCreateSignedUrl,
       createSignedUploadUrl: storageCreateSignedUploadUrl,
     }));
@@ -106,6 +112,84 @@ describe('StorageService', () => {
       expect(() => service.privateBucket).toThrow(
         'Private storage bucket is not configured',
       );
+    });
+  });
+
+  describe('configured storage roles', () => {
+    it('prefers provider-neutral asset configuration over the legacy bucket', () => {
+      // Arrange
+      (configService.get as jest.Mock).mockImplementation(
+        (key: string) =>
+          ({
+            MEDIA_STORAGE_ASSETS_BUCKET: 'configured-assets',
+            SUPABASE_STORAGE_BUCKET: 'legacy-assets',
+          })[key],
+      );
+
+      // Act
+      const result = service.bucket;
+
+      // Assert
+      expect(result).toBe('configured-assets');
+    });
+
+    it('prefers provider-neutral private configuration over the legacy bucket', () => {
+      // Arrange
+      (configService.get as jest.Mock).mockImplementation(
+        (key: string) =>
+          ({
+            MEDIA_STORAGE_PRIVATE_BUCKET: 'configured-private',
+            STORAGE_PRIVATE_BUCKET: 'legacy-private',
+          })[key],
+      );
+
+      // Act
+      const result = service.privateBucket;
+
+      // Assert
+      expect(result).toBe('configured-private');
+    });
+
+    it('uses a configured event bucket independent of the stage and asset bucket', () => {
+      // Arrange
+      (configService.get as jest.Mock).mockImplementation(
+        (key: string) =>
+          ({ MEDIA_STORAGE_EVENTS_BUCKET: 'configured-events', STAGE: 'prod' })[
+            key
+          ],
+      );
+
+      // Act
+      const result = service.eventsBucket;
+
+      // Assert
+      expect(result).toBe('configured-events');
+    });
+
+    it('uses STAGE before NODE_ENV for the legacy event bucket', () => {
+      // Arrange
+      (configService.get as jest.Mock).mockImplementation(
+        (key: string) => ({ STAGE: 'local', NODE_ENV: 'production' })[key],
+      );
+
+      // Act
+      const result = service.eventsBucket;
+
+      // Assert
+      expect(result).toBe('local');
+    });
+
+    it('uses NODE_ENV when STAGE is absent', () => {
+      // Arrange
+      (configService.get as jest.Mock).mockImplementation((key: string) =>
+        key === 'NODE_ENV' ? 'Production' : undefined,
+      );
+
+      // Act
+      const result = service.eventsBucket;
+
+      // Assert
+      expect(result).toBe('prod');
     });
   });
 
@@ -241,6 +325,62 @@ describe('StorageService', () => {
       await expect(
         service.createSignedUploadUrl('a.png'),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+  });
+
+  describe('event object operations', () => {
+    it('returns object paths relative to the bucket', async () => {
+      // Arrange
+      storageList.mockResolvedValue({
+        data: [{ name: 'one.jpg' }],
+        error: null,
+      });
+      const prefix = 'photobooth/42';
+
+      // Act
+      const result = await service.listFiles('prod', prefix);
+
+      // Assert
+      expect(result).toEqual(['photobooth/42/one.jpg']);
+    });
+
+    it('returns no paths when the provider cannot list a prefix', async () => {
+      // Arrange
+      storageList.mockResolvedValue({
+        data: null,
+        error: new Error('offline'),
+      });
+
+      // Act
+      const result = await service.listFiles('prod', 'photobooth/42');
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it('removes the requested paths from the supplied bucket', async () => {
+      // Arrange
+      const paths = ['photobooth/42/one.jpg', 'photobooth/42/one-min.jpg'];
+      storageRemove.mockResolvedValue({ data: [], error: null });
+
+      // Act
+      await service.removeFiles('prod', paths);
+
+      // Assert
+      expect(storageFrom).toHaveBeenCalledWith('prod');
+      expect(storageRemove).toHaveBeenCalledWith(paths);
+    });
+
+    it('surfaces removal failures so the caller can log them', async () => {
+      // Arrange
+      const error = new Error('offline');
+      storageRemove.mockResolvedValue({ data: null, error });
+
+      // Act
+      const result = service.removeFiles('prod', ['photobooth/42/one.jpg']);
+
+      // Assert
+      await expect(result).rejects.toBe(error);
     });
   });
 
