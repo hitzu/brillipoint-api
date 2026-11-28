@@ -35,15 +35,44 @@ case "$5/$6" in
     [[ $bucket == brillipoint-local-public && $8 == --force ]]
     touch "$STATE/$bucket.enabled" ;;
   cors/list)
-    if [[ ${DRIFT:-} == unknown-cors ]]; then
+    if [[ ${DRIFT:-} == auth ]]; then
+      printf 'Access denied. [code: 10003]\n' >&2
+      exit 1
+    elif [[ ${DRIFT:-} == network ]]; then
+      printf 'Connection interrupted.\n' >&2
+      exit 1
+    elif [[ ${DRIFT:-} == mixed-network || ${DRIFT:-} == mixed-policy ]]; then
+      printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
+      printf '  The CORS configuration does not exist. [code: 10059]\n' >&2
+      if [[ $DRIFT == mixed-network ]]; then
+        printf 'Connection interrupted.\n' >&2
+      else
+        printf 'allowed_origins: https://existing.example\n' >&2
+      fi
+      exit 1
+    elif [[ ${DRIFT:-} == mixed-code ]]; then
+      printf '  The CORS configuration does not exist. [code: 10059]\nAccess denied. [code: 10003]\n' >&2
+      exit 1
+    elif [[ ${DRIFT:-} == wrong-message ]]; then
+      printf 'An unexpected error occurred. [code: 10059]\n' >&2
+      exit 1
+    elif [[ ${DRIFT:-} == unknown-cors ]]; then
       printf 'Unrecognized CORS status\n'
     elif [[ ${DRIFT:-} == cors && $bucket == *-private ]]; then
       printf 'allowed_origins:      http://localhost:9999\n'
     elif [[ -f "$STATE/$bucket.cors" ]]; then
       origin=$(sed -n 's/.*"origins":\["\([^"]*\)"\].*/\1/p' "$STATE/$bucket.cors")
       printf 'allowed_origins:  %s\nallowed_methods:  HEAD, GET, PUT\nallowed_headers:  content-type\nexposed_headers:  (no exposed headers)\nmax_age_seconds:  3600\n' "$origin"
-    else
+    elif [[ ${EMPTY_STYLE:-} == success ]]; then
       printf "There is no CORS configuration defined for bucket '%s'.\n" "$bucket"
+    else
+      printf "⛅️ wrangler 4.169.0\n────────────────────\nListing CORS rules for bucket '%s'...\n" "$bucket"
+      printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
+      printf '  The CORS configuration does not exist. [code: 10059]\n\n' >&2
+      printf '  If you think this is a bug, please open an issue at:\n' >&2
+      printf '  https://github.com/cloudflare/workers-sdk/issues/new/choose\n\n' >&2
+      printf '🪵  Logs were written to "/tmp/wrangler-offline-test.log"\n' >&2
+      exit 1
     fi ;;
   cors/set)
     [[ $8 == --file && ${10} == --force ]]
@@ -56,7 +85,7 @@ chmod +x "$scratch/bin/wrangler"
 run() {
   local expected=$1 actual=0
   shift
-  env -i PATH="$scratch/bin:/usr/bin:/bin" HOME="$scratch/home" TMPDIR="$scratch" TRACE="$scratch/trace" STATE="$scratch/state" DRIFT="${DRIFT:-}" CLOUDFLARE_ACCOUNT_ID="${ACCOUNT:-11111111111111111111111111111111}" CLOUDFLARE_API_TOKEN=synthetic /bin/bash "$root/scripts/r2-configure-local.sh" "$@" >"$scratch/out" 2>"$scratch/err" || actual=$?
+  env -i PATH="$scratch/bin:/usr/bin:/bin" HOME="$scratch/home" TMPDIR="$scratch" TRACE="$scratch/trace" STATE="$scratch/state" DRIFT="${DRIFT:-}" EMPTY_STYLE="${EMPTY_STYLE:-}" CLOUDFLARE_ACCOUNT_ID="${ACCOUNT:-11111111111111111111111111111111}" CLOUDFLARE_API_TOKEN=synthetic /bin/bash "$root/scripts/r2-configure-local.sh" "$@" >"$scratch/out" 2>"$scratch/err" || actual=$?
   if [[ $actual != "$expected" ]]; then
     printf 'Expected exit %s, got %s\n' "$expected" "$actual" >&2
     cat "$scratch/err" >&2
@@ -72,7 +101,7 @@ run 2 --origin 'http://localhost:99999'
 ACCOUNT=wrong run 2 --apply
 [[ ! -e "$scratch/trace" ]]
 
-for drift in custom exposed cors unknown-domain unknown-url unknown-cors; do
+for drift in custom exposed cors unknown-domain unknown-url unknown-cors auth network mixed-code wrong-message mixed-network mixed-policy; do
   DRIFT="$drift" run 1 --apply
   [[ -z "$(ls -A "$scratch/state")" ]]
 done
@@ -92,4 +121,10 @@ run 0 --origin http://127.0.0.1:5020 --apply
 [[ $(grep -c '^dev-url enable ' "$scratch/trace") == 1 ]]
 run 1 --apply
 [[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
+mv "$scratch/state" "$scratch/provider-error-state"
+mv "$scratch/trace" "$scratch/provider-error-trace"
+mkdir "$scratch/state"
+EMPTY_STYLE=success run 0 --apply
+[[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
+[[ $(grep -c '^dev-url enable ' "$scratch/trace") == 1 ]]
 printf 'Local R2 CORS and public access: all offline checks passed.\n'

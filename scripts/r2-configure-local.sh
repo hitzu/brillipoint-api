@@ -111,9 +111,38 @@ private_url=$(read_dev_url "$private") || fail "Could not verify private r2.dev 
 [[ $private_url == disabled ]] || fail "Private bucket has r2.dev enabled. No changes applied."
 public_url=$(read_dev_url "$public") || fail "Could not verify public r2.dev status."
 
+# Match the provider's missing-policy response for this exact bucket. Ignore
+# only Wrangler presentation lines; contradictory/unknown diagnostics fail closed.
+cors_is_missing_error() {
+  local bucket=$1
+  awk -v endpoint="/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/$bucket/cors" \
+    -v listing="Listing CORS rules for bucket '$bucket'..." '
+      { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, "") }
+      $0 == "" || $0 == listing { next }
+      /^⛅️?[[:space:]]+wrangler [0-9]+\.[0-9]+\.[0-9]+$/ || /^(─)+$/ { next }
+      $0 == "If you think this is a bug, please open an issue at:" ||
+      $0 == "https://github.com/cloudflare/workers-sdk/issues/new/choose" { next }
+      /^🪵[[:space:]]+Logs were written to "[^"]+"$/ { next }
+      { sub(/^✘[[:space:]]+\[ERROR\][[:space:]]+/, "") }
+      $0 == "A request to the Cloudflare API (" endpoint ") failed." { api_errors++; next }
+      $0 == "The CORS configuration does not exist. [code: 10059]" { missing++; next }
+      { unexpected++ }
+      END { exit !(api_errors == 1 && missing == 1 && !unexpected) }
+    '
+}
+
 missing_cors=()
 for bucket in "$public" "$private"; do
-  current=$(r2_wrangler cors list "$bucket" 2>/dev/null) || fail "Could not inspect CORS on $bucket."
+  if ! current=$(r2_wrangler cors list "$bucket" 2>"$scratch/cors.error"); then
+    # Wrangler can report a missing policy as a nonzero Cloudflare API
+    # response rather than the success-path message below.
+    diagnostic=$(printf '%s\n' "$current"; cat "$scratch/cors.error")
+    if cors_is_missing_error "$bucket" <<< "$diagnostic"; then
+      missing_cors+=("$bucket")
+      continue
+    fi
+    fail "Could not inspect CORS on $bucket."
+  fi
   if grep -Fxq "There is no CORS configuration defined for bucket '$bucket'." <<< "$current" &&
     ! grep -q '^allowed_' <<< "$current"; then
     missing_cors+=("$bucket")
