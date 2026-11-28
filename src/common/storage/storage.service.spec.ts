@@ -2,11 +2,12 @@ import type { ConfigService } from '@nestjs/config';
 
 import { InternalServerErrorException } from '@nestjs/common';
 
-import { StorageService } from './storage.service';
+import { testStoragePort } from '../../../test/contracts/storage-port.contract';
+import { SupabaseStorageAdapter } from './supabase-storage.adapter';
 import { EXCEPTION_RESPONSE } from '../../config/errors/exception-response.config';
 
-describe('StorageService', () => {
-  let service: StorageService;
+describe('SupabaseStorageAdapter', () => {
+  let service: SupabaseStorageAdapter;
 
   let configService: Pick<ConfigService, 'get'>;
 
@@ -56,7 +57,7 @@ describe('StorageService', () => {
       }),
     };
 
-    service = new StorageService(configService as ConfigService);
+    service = new SupabaseStorageAdapter(configService as ConfigService);
 
     jest
       .spyOn(service as unknown as { client: unknown }, 'client', 'get')
@@ -328,22 +329,31 @@ describe('StorageService', () => {
     });
   });
 
-  describe('event object operations', () => {
-    it('returns object paths relative to the bucket', async () => {
-      // Arrange
-      storageList.mockResolvedValue({
-        data: [{ name: 'one.jpg' }],
-        error: null,
-      });
-      const prefix = 'photobooth/42';
-
-      // Act
-      const result = await service.listFiles('prod', prefix);
-
-      // Assert
-      expect(result).toEqual(['photobooth/42/one.jpg']);
+  testStoragePort(() => {
+    const objects = new Set<string>();
+    storageList.mockImplementation(async (prefix: string) => ({
+      data: [...objects]
+        .filter((path) => path.startsWith(`${prefix}/`))
+        .map((path) => ({ name: path.slice(prefix.length + 1) })),
+      error: null,
+    }));
+    storageRemove.mockImplementation(async (paths: string[]) => {
+      for (const path of paths) objects.delete(path);
+      return { error: null };
     });
+    storageCreateSignedUploadUrl.mockImplementation(async (path: string) => ({
+      data: { signedUrl: `https://signed.example/${path}` },
+      error: null,
+    }));
+    return {
+      port: service,
+      putEventObject: async (path: string) => {
+        objects.add(path);
+      },
+    };
+  });
 
+  describe('event object operations', () => {
     it('returns no paths when the provider cannot list a prefix', async () => {
       // Arrange
       storageList.mockResolvedValue({

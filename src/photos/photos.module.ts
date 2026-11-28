@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { StorageModule } from '../common/storage/storage.module';
 import { EventsModule } from '../events/events.module';
 import { Photo } from './entities/photo.entity';
 import { SessionVideo } from './entities/session-video.entity';
@@ -13,7 +14,7 @@ import { SessionsController } from './sessions.controller';
 import { SessionsService } from './sessions.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Photo, Session, SessionVideo]), EventsModule],
+  imports: [TypeOrmModule.forFeature([Photo, Session, SessionVideo]), EventsModule, StorageModule],
   controllers: [PhotosController, SessionsController, SessionVideosController],
   providers: [PhotosService, SessionsService, SessionVideosService, SessionsCache],
   exports: [PhotosService, SessionsService, SessionsCache],

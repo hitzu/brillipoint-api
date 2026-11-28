@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveEventsBucket } from '../common/storage/storage.config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { In, QueryFailedError, Repository } from 'typeorm';
@@ -38,7 +39,7 @@ export class SessionVideosService {
       throw new ConflictException('Session already has a video');
     }
 
-    const bucket = this.resolveBucket();
+    const bucket = resolveEventsBucket(this.configService);
     const fileId = randomUUID();
     const { storagePath, posterStoragePath } = this.buildPaths(session.eventId, fileId);
     const [videoUrl, posterUrl] = await Promise.all([
@@ -90,7 +91,7 @@ export class SessionVideosService {
     const bySession = new Map<number, SessionVideoItemDto[]>();
     if (sessionIds.length === 0) return bySession;
 
-    const bucket = this.resolveBucket();
+    const bucket = resolveEventsBucket(this.configService);
     const videos = await this.videoRepository.find({
       where: { sessionId: In(sessionIds) },
       order: { createdAt: 'ASC' },
@@ -120,14 +121,6 @@ export class SessionVideosService {
   private buildPaths(eventId: number, fileId: string) {
     const base = `photobooth/${eventId}/videos/${fileId}`;
     return { storagePath: `${base}.mp4`, posterStoragePath: `${base}.jpg` };
-  }
-
-  private resolveBucket(): string {
-    const stage = this.configService.get<string>('STAGE');
-    const nodeEnv = this.configService.get<string>('NODE_ENV');
-    const current = (stage ?? nodeEnv ?? 'local').toLowerCase();
-
-    return current === 'production' || current === 'prod' ? 'prod' : 'local';
   }
 
   private isUniqueViolation(error: unknown): boolean {

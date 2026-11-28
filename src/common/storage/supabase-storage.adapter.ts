@@ -3,8 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
 
 import { EXCEPTION_RESPONSE } from '../../config/errors/exception-response.config';
-
+import { resolveEventsBucket } from './storage.config';
 import { StoragePort } from './storage.port';
+
+class MissingSupabaseStorageConfig extends InternalServerErrorException {
+  constructor() {
+    super('Supabase storage is not configured');
+  }
+}
 
 @Injectable()
 export class SupabaseStorageAdapter extends StoragePort {
@@ -24,15 +30,26 @@ export class SupabaseStorageAdapter extends StoragePort {
       'SUPABASE_SERVICE_ROLE_KEY',
     );
     if (!url || !serviceKey) {
-      throw new InternalServerErrorException(
-        'Supabase storage is not configured',
-      );
+      throw new MissingSupabaseStorageConfig();
     }
 
     this._client = createClient(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     return this._client;
+  }
+
+  private get eventClient() {
+    try {
+      return this.client;
+    } catch (error) {
+      if (error instanceof MissingSupabaseStorageConfig) {
+        throw new InternalServerErrorException(
+          EXCEPTION_RESPONSE.SUPABASE_STORAGE_NOT_CONFIGURED,
+        );
+      }
+      throw error;
+    }
   }
 
   get bucket(): string {
@@ -44,19 +61,7 @@ export class SupabaseStorageAdapter extends StoragePort {
   }
 
   get eventsBucket(): string {
-    return (
-      this.configService.get<string>('MEDIA_STORAGE_EVENTS_BUCKET') ||
-      this.resolveStage()
-    );
-  }
-
-  private resolveStage(): 'prod' | 'local' {
-    const stage = (
-      this.configService.get<string>('STAGE') ??
-      this.configService.get<string>('NODE_ENV') ??
-      'local'
-    ).toLowerCase();
-    return stage === 'production' || stage === 'prod' ? 'prod' : 'local';
+    return resolveEventsBucket(this.configService);
   }
 
   /**
@@ -83,7 +88,18 @@ export class SupabaseStorageAdapter extends StoragePort {
         EXCEPTION_RESPONSE.SUPABASE_STORAGE_NOT_CONFIGURED,
       );
     }
-    return `${baseUrl.replace(/\/$/, '')}/storage/v1/object/public/${bucket}/${path}`;
+    return this.publicUrl(baseUrl, `${bucket}/${path}`);
+  }
+
+  getSeedPublicUrl(bucketPath: string): string {
+    const baseUrl =
+      this.configService.get<string>('SUPABASE_URL') ||
+      'https://uljzbxuxzknilubykrlw.supabase.co';
+    return this.publicUrl(baseUrl, bucketPath);
+  }
+
+  private publicUrl(baseUrl: string, bucketPath: string): string {
+    return `${baseUrl.replace(/\/$/, '')}/storage/v1/object/public/${bucketPath}`;
   }
 
   async createSignedReadUrl(input: {
@@ -108,21 +124,40 @@ export class SupabaseStorageAdapter extends StoragePort {
     path: string,
     bucket?: string,
   ): Promise<{ signedUrl: string; token: string }> {
-    const { data, error } = await this.client.storage
-      .from(bucket ?? this.bucket)
+    const { signedUrl, token } = await this.signUpload(
+      this.client,
+      path,
+      bucket ?? this.bucket,
+    );
+    if (!token) throw this.uploadSigningError();
+    return { signedUrl, token };
+  }
+
+  async signUploadUrl(path: string, bucket: string): Promise<string> {
+    const { signedUrl } = await this.signUpload(this.eventClient, path, bucket);
+    return signedUrl;
+  }
+
+  private async signUpload(
+    client: ReturnType<typeof createClient>,
+    path: string,
+    bucket: string,
+  ) {
+    const { data, error } = await client.storage
+      .from(bucket)
       .createSignedUploadUrl(path);
+    if (error || !data?.signedUrl) throw this.uploadSigningError();
+    return data;
+  }
 
-    if (error || !data?.signedUrl || !data?.token) {
-      throw new InternalServerErrorException(
-        'Failed to create signed upload URL',
-      );
-    }
-
-    return { signedUrl: data.signedUrl, token: data.token };
+  private uploadSigningError() {
+    return new InternalServerErrorException(
+      'Failed to create signed upload URL',
+    );
   }
 
   async listFiles(bucket: string, prefix: string): Promise<string[]> {
-    const { data, error } = await this.client.storage
+    const { data, error } = await this.eventClient.storage
       .from(bucket)
       .list(prefix, { limit: 1000 });
     if (error) return [];
@@ -130,7 +165,7 @@ export class SupabaseStorageAdapter extends StoragePort {
   }
 
   async removeFiles(bucket: string, paths: string[]): Promise<void> {
-    const { error } = await this.client.storage.from(bucket).remove(paths);
+    const { error } = await this.eventClient.storage.from(bucket).remove(paths);
     if (error) throw error;
   }
 

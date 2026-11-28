@@ -1,144 +1,141 @@
 import { ConfigService } from '@nestjs/config';
-import { Repository } from 'typeorm';
+import { StoragePort } from '../common/storage/storage.port';
+import { SupabaseStorageAdapter } from '../common/storage/supabase-storage.adapter';
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { createClient } from '@supabase/supabase-js';
+import { PinoLogger } from 'nestjs-pino';
 
+import { EventFactory } from '../../test/factories/events/event.factory';
+import { PhotoFactory } from '../../test/factories/photos/photo.factory';
+import { SessionFactory } from '../../test/factories/photos/session.factory';
+import { Booking } from '../bookings/entities/booking.entity';
+import { AppDataSource as TestDataSource } from '../config/database/data-source';
+import { EventThemeService } from '../events/event-theme.service';
 import { Event } from '../events/entities/event.entity';
+import { EventTheme } from '../events/entities/event-themes.entity';
 import { EventsService } from '../events/events.service';
 import { Photo } from '../photos/entities/photo.entity';
 import { PhotoStatus } from '../photos/enums';
 import { Session } from '../photos/entities/session.entity';
-import { PhotosService } from '../photos/photos.service';
 import { SessionsCache } from '../photos/sessions.cache';
 import { ReconciliationService } from './reconciliation.service';
 
+jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn() }));
+
 describe('ReconciliationService', () => {
   let service: ReconciliationService;
-  let env: { NODE_ENV?: string };
-  let photoRepository: {
-    find: jest.Mock;
-    save: jest.Mock;
-  };
-  let sessionRepository: {
-    increment: jest.Mock;
-    findOne: jest.Mock;
-  };
-  let eventsService: {
-    findActive: jest.Mock;
-  };
-  let photosService: {
-    listFiles: jest.Mock;
-    getPublicUrl: jest.Mock;
-  };
-  let configService: Pick<ConfigService, 'get'>;
-  let cache: {
-    invalidateSession: jest.Mock;
-    invalidateGallery: jest.Mock;
-  };
+  let cache: SessionsCache;
+  let from: jest.Mock;
+  let list: jest.Mock;
+  let env: Record<string, string>;
 
-  beforeEach(() => {
-    env = { NODE_ENV: 'local' };
-    photoRepository = {
-      find: jest.fn(),
-      save: jest.fn(),
+  beforeEach(async () => {
+    env = {
+      NODE_ENV: 'production',
+      STAGE: 'staging',
+      SUPABASE_URL: 'https://test.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'synthetic-key',
     };
-    sessionRepository = {
-      increment: jest.fn(),
-      findOne: jest.fn(),
-    };
-    eventsService = {
-      findActive: jest.fn(),
-    };
-    photosService = {
-      listFiles: jest.fn(),
-      getPublicUrl: jest.fn((bucket: string, path: string) => `https://public.example/${bucket}/${path}`),
-    };
-    configService = {
-      get: jest.fn((key: string) => env[key as keyof typeof env]),
-    };
-    cache = {
-      invalidateSession: jest.fn(),
-      invalidateGallery: jest.fn(),
-    };
+    list = jest
+      .fn()
+      .mockResolvedValue({ data: [{ name: 'reconciled.jpg' }], error: null });
+    from = jest.fn(() => ({ list }));
+    jest.mocked(createClient).mockReturnValue({ storage: { from } } as never);
+    const module = await Test.createTestingModule({
+      providers: [
+        ReconciliationService,
+        { provide: StoragePort, useClass: SupabaseStorageAdapter },
+        EventsService,
+        EventThemeService,
+        SessionsCache,
+        ...[Photo, Session, Event, Booking, EventTheme].map((entity) => ({
+          provide: getRepositoryToken(entity),
+          useValue: TestDataSource.getRepository(entity),
+        })),
+        {
+          provide: ConfigService,
+          useValue: { get: (key: string) => env[key] },
+        },
+        { provide: PinoLogger, useValue: { setContext: jest.fn() } },
+      ],
+    }).compile();
 
-    service = new ReconciliationService(
-      photoRepository as unknown as Repository<Photo>,
-      sessionRepository as unknown as Repository<Session>,
-      eventsService as unknown as EventsService,
-      photosService as unknown as PhotosService,
-      configService as ConfigService,
-      cache as unknown as SessionsCache,
+    service = module.get(ReconciliationService);
+    cache = module.get(SessionsCache);
+  });
+
+  async function arrangePhoto(status: 'active' | 'complete') {
+    const event = await new EventFactory(TestDataSource).create({
+      serviceStartsAt: new Date(Date.now() - 60_000),
+      serviceEndsAt: new Date(Date.now() + 60_000),
+    });
+    const session = await new SessionFactory(TestDataSource).create({
+      eventId: event.id,
+      status,
+    });
+    const photo = await new PhotoFactory(TestDataSource).create({
+      eventId: event.id,
+      sessionId: session.id,
+      status: PhotoStatus.PROCESSING,
+      storagePath: `photobooth/${event.id}/reconciled.jpg`,
+      publicUrl: null,
+    });
+    return { event, photo, session };
+  }
+
+  it('reconciles files from the configured bucket and persists the resulting URL', async () => {
+    // Arrange
+    env.MEDIA_STORAGE_EVENTS_BUCKET = 'event-files';
+    const { event, photo, session } = await arrangePhoto('complete');
+
+    // Act
+    const result = await service.reconcile();
+
+    // Assert
+    expect(from).toHaveBeenCalledWith('event-files');
+    expect(list).toHaveBeenCalledWith(`photobooth/${event.id}`, {
+      limit: 1000,
+    });
+    expect(result).toEqual({ reconciled: 1 });
+    const persisted = await TestDataSource.getRepository(Photo).findOneByOrFail(
+      { id: photo.id },
     );
+    expect(persisted).toMatchObject({
+      status: PhotoStatus.READY,
+      publicUrl: `https://test.supabase.co/storage/v1/object/public/event-files/${photo.storagePath}`,
+    });
+    const persistedSession = await TestDataSource.getRepository(
+      Session,
+    ).findOneByOrFail({ id: session.id });
+    expect(persistedSession.photoCount).toBe(1);
   });
 
-  it('should invalidate the gallery cache when a complete session gets reconciled photos', async () => {
-    const activeEvent = {
-      id: 12,
-      token: '1b57a1dd-22da-4f13-ba79-994f860e2ea8',
-    } as Event;
-    const photo = {
-      id: 42,
-      eventId: 12,
-      sessionId: 7,
-      storagePath: 'photobooth/12/reconciled.jpg',
-      status: PhotoStatus.PROCESSING,
-      publicUrl: null,
-    } as Photo;
-    const session = {
-      id: 7,
-      sessionToken: '353f4837-bdf1-4c4d-88c5-f92b5db1cf47',
-      status: 'complete',
-    } as Session;
+  it('invalidates session and gallery caches when reconciling a complete session', async () => {
+    // Arrange
+    const { event, session } = await arrangePhoto('complete');
+    const invalidateSession = jest.spyOn(cache, 'invalidateSession');
+    const invalidateGallery = jest.spyOn(cache, 'invalidateGallery');
 
-    eventsService.findActive.mockResolvedValue(activeEvent);
-    photosService.listFiles.mockResolvedValue([photo.storagePath]);
-    photoRepository.find.mockResolvedValue([photo]);
-    photoRepository.save.mockResolvedValue({
-      ...photo,
-      status: PhotoStatus.READY,
-      publicUrl: 'https://public.example/local/photobooth/12/reconciled.jpg',
-    });
-    sessionRepository.increment.mockResolvedValue({ affected: 1 });
-    sessionRepository.findOne.mockResolvedValue(session);
+    // Act
+    await service.reconcile();
 
-    await expect(service.reconcile()).resolves.toEqual({ reconciled: 1 });
-
-    expect(photosService.getPublicUrl).toHaveBeenCalledWith('local', photo.storagePath);
-    expect(cache.invalidateSession).toHaveBeenCalledWith(session.sessionToken);
-    expect(cache.invalidateGallery).toHaveBeenCalledWith(activeEvent.token);
+    // Assert
+    expect(invalidateSession).toHaveBeenCalledWith(session.sessionToken);
+    expect(invalidateGallery).toHaveBeenCalledWith(event.token);
   });
 
-  it('should keep the gallery cache when the reconciled session is still active', async () => {
-    const activeEvent = {
-      id: 12,
-      token: '9bbcd1c4-9f0f-4930-b029-96686c50ad88',
-    } as Event;
-    const photo = {
-      id: 43,
-      eventId: 12,
-      sessionId: 8,
-      storagePath: 'photobooth/12/active.jpg',
-      status: PhotoStatus.PROCESSING,
-      publicUrl: null,
-    } as Photo;
-    const session = {
-      id: 8,
-      sessionToken: '3230c91e-06ff-4846-bf6d-3c703147f80c',
-      status: 'active',
-    } as Session;
+  it('keeps the gallery cache when reconciling an active session', async () => {
+    // Arrange
+    const { session } = await arrangePhoto('active');
+    const invalidateSession = jest.spyOn(cache, 'invalidateSession');
+    const invalidateGallery = jest.spyOn(cache, 'invalidateGallery');
 
-    eventsService.findActive.mockResolvedValue(activeEvent);
-    photosService.listFiles.mockResolvedValue([photo.storagePath]);
-    photoRepository.find.mockResolvedValue([photo]);
-    photoRepository.save.mockResolvedValue({
-      ...photo,
-      status: PhotoStatus.READY,
-      publicUrl: 'https://public.example/local/photobooth/12/active.jpg',
-    });
-    sessionRepository.increment.mockResolvedValue({ affected: 1 });
-    sessionRepository.findOne.mockResolvedValue(session);
+    // Act
+    await service.reconcile();
 
-    await expect(service.reconcile()).resolves.toEqual({ reconciled: 1 });
-
-    expect(cache.invalidateSession).toHaveBeenCalledWith(session.sessionToken);
-    expect(cache.invalidateGallery).not.toHaveBeenCalled();
+    // Assert
+    expect(invalidateSession).toHaveBeenCalledWith(session.sessionToken);
+    expect(invalidateGallery).not.toHaveBeenCalled();
   });
 });

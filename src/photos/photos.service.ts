@@ -1,15 +1,13 @@
 import {
   BadRequestException,
   Injectable,
-  InternalServerErrorException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { createClient } from '@supabase/supabase-js';
 import { plainToInstance } from 'class-transformer';
 import { Brackets, Repository } from 'typeorm';
+import { StoragePort } from '../common/storage/storage.port';
 import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
 import { ListPhotosQueryDto } from './dto/list-photos.dto';
 import { ListPhotosResponseDto } from './dto/list-photos-response.dto';
@@ -28,10 +26,6 @@ type PhotoCursor = {
 @Injectable()
 export class PhotosService {
   private readonly logger = new Logger(PhotosService.name);
-  private _client:
-    | ReturnType<typeof createClient>
-    | undefined;
-
   constructor(
     @InjectRepository(Photo)
     private readonly photoRepository: Repository<Photo>,
@@ -39,52 +33,15 @@ export class PhotosService {
     private readonly sessionRepository: Repository<Session>,
     private readonly cache: SessionsCache,
     private readonly eventsService: EventsService,
-    private readonly configService: ConfigService,
+    private readonly storage: StoragePort,
   ) { }
 
-  private get client() {
-    if (this._client) {
-      return this._client;
-    }
-
-    const url = this.configService.get<string>('SUPABASE_URL');
-    const serviceKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
-    if (!url || !serviceKey) {
-      throw new InternalServerErrorException(
-        EXCEPTION_RESPONSE.SUPABASE_STORAGE_NOT_CONFIGURED,
-      );
-    }
-
-    this._client = createClient(url, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
-    return this._client;
-  }
-
-  async createStorageUploadUrl(
-    bucket: string,
-    path: string,
-  ): Promise<string> {
-    const { data, error } = await this.client.storage
-      .from(bucket)
-      .createSignedUploadUrl(path);
-    if (error || !data?.signedUrl) {
-      throw new InternalServerErrorException('Failed to create signed upload URL');
-    }
-    return data.signedUrl;
+  async createStorageUploadUrl(bucket: string, path: string): Promise<string> {
+    return this.storage.signUploadUrl(path, bucket);
   }
 
   getPublicUrl(bucket: string, path: string): string {
-    const baseUrl = this.configService.get<string>('SUPABASE_URL');
-
-    if (!baseUrl) {
-      throw new InternalServerErrorException(
-        EXCEPTION_RESPONSE.SUPABASE_STORAGE_NOT_CONFIGURED,
-      );
-    }
-
-    return `${baseUrl.replace(/\/$/, '')}/storage/v1/object/public/${bucket}/${path}`;
+    return this.storage.getPublicUrl(path, bucket);
   }
 
   async listByEventToken(
@@ -207,18 +164,13 @@ export class PhotosService {
     const count = dto.count ?? 82;
     const event = await this.eventsService.findOneByToken(dto.eventToken);
 
-    const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
-    const publicUrlBase = supabaseUrl
-      ? `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public`
-      : 'https://uljzbxuxzknilubykrlw.supabase.co/storage/v1/object/public';
-
     const results: PhotoResponseDto[] = [];
     const consentAt = new Date();
 
     for (let i = 1; i <= count; i++) {
       const fileName = `${i}.jpg`;
       const storagePath = `${storageBase}/${fileName}`;
-      const publicUrl = `${publicUrlBase}/${storagePath}`;
+      const publicUrl = this.storage.getSeedPublicUrl(storagePath);
 
       const existing = await this.photoRepository.findOne({
         where: { eventId: event.id, storagePath },
@@ -247,14 +199,6 @@ export class PhotosService {
     }
 
     return results;
-  }
-
-  async listFiles(bucket: string, prefix: string): Promise<string[]> {
-    const { data, error } = await this.client.storage
-      .from(bucket)
-      .list(prefix, { limit: 1000 });
-    if (error) return [];
-    return (data ?? []).map((f) => `${prefix}/${f.name}`);
   }
 
   async remove(id: number): Promise<void> {
@@ -307,7 +251,7 @@ export class PhotosService {
   }
 
   /**
-   * Best effort: the DB soft delete is the source of truth, so a Supabase
+   * Best effort: the DB soft delete is the source of truth, so a storage
    * failure is logged (orphan file) instead of failing the request.
    */
   private async removeFromStorage(photo: Photo): Promise<void> {
@@ -319,30 +263,11 @@ export class PhotosService {
     }
 
     try {
-      const { error } = await this.client.storage
-        .from(this.resolvePhotoBucket(photo))
-        .remove(paths);
-      if (error) {
-        throw error;
-      }
+      await this.storage.removeFiles(this.storage.eventsBucket, paths);
     } catch (error) {
       this.logger.error(
         `Failed to remove storage objects for photo ${photo.id}: ${String(error)}`,
       );
     }
-  }
-
-  /** Bucket from the stored public URL; falls back to the stage bucket. */
-  private resolvePhotoBucket(photo: Photo): string {
-    const match = photo.publicUrl?.match(/\/object\/public\/([^/]+)\//);
-    if (match) {
-      return match[1];
-    }
-    const stage = (
-      this.configService.get<string>('STAGE') ??
-      this.configService.get<string>('NODE_ENV') ??
-      'local'
-    ).toLowerCase();
-    return stage === 'production' || stage === 'prod' ? 'prod' : 'local';
   }
 }

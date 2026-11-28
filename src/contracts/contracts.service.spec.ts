@@ -20,7 +20,7 @@ import { EXTRA_PRODUCT_ACTION } from '../extras/types/extra-product-action.types
 import { PackageProduct } from '../packages/entities/package-product.entity';
 import { PromotionFactory } from '../../test/factories/promotions/promotion.factory';
 import { PromotionPackageFactory } from '../../test/factories/promotions/promotion-package.factory';
-import { StorageService } from '../common/storage/storage.service';
+import { StoragePort } from '../common/storage/storage.port';
 import { PaymentsService } from '../payments/payments.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { ContractsService } from './contracts.service';
@@ -82,7 +82,7 @@ describe('ContractsService', () => {
         ContractsService,
         PaymentsService,
         {
-          provide: StorageService,
+          provide: StoragePort,
           useValue: {
             privateBucket: 'local-priv',
             sanitizeFileName: (n: string) => n,

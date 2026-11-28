@@ -12,7 +12,7 @@ import { DataSource } from 'typeorm';
 import { AppDataSource as TestDataSource } from '../config/database/data-source';
 import { ContractFactory } from '../../test/factories/contracts/contract.factory';
 import { PaymentFactory } from '../../test/factories/contracts/payment.factory';
-import { StorageService } from '../common/storage/storage.service';
+import { StoragePort } from '../common/storage/storage.port';
 import { PAYMENT_METHOD } from '../contracts/types/payment-method.types';
 import type { CreatePaymentDto } from './dto/create-payment.dto';
 import { Payment } from './entities/payment.entity';
@@ -43,7 +43,7 @@ describe('PaymentsService', () => {
     const module = await Test.createTestingModule({
       providers: [
         PaymentsService,
-        { provide: StorageService, useValue: storage },
+        { provide: StoragePort, useValue: storage },
         { provide: DataSource, useValue: TestDataSource },
         {
           provide: getRepositoryToken(Payment),

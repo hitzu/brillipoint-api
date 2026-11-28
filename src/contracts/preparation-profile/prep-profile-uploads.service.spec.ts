@@ -12,7 +12,7 @@ import { PrepProfileUploadsService } from './prep-profile-uploads.service';
 import { assertPrepProfileQuestionId } from './prep-profile.validation';
 import { EXCEPTION_RESPONSE } from '../../config/errors/exception-response.config';
 import { Contract } from '../entities/contract.entity';
-import { StorageService } from '../../common/storage/storage.service';
+import { SupabaseStorageAdapter } from '../../common/storage/supabase-storage.adapter';
 
 jest.mock('crypto', () => ({
   randomUUID: jest.fn(() => 'uuid-123'),
@@ -77,12 +77,12 @@ describe('PrepProfileUploadsService', () => {
       findOne: jest.fn(),
     };
 
-    // Storage boundary was extracted to StorageService (T4/theme-authoring
+    // Storage boundary was extracted to SupabaseStorageAdapter (T4/theme-authoring
     // refactor): PrepProfileUploadsService now delegates to a real
-    // StorageService instance instead of owning the Supabase client itself,
+    // SupabaseStorageAdapter instance instead of owning the Supabase client itself,
     // so it's constructed here and its private `client` getter is spied on
     // exactly like PrepProfileUploadsService's own getter used to be.
-    const storageService = new StorageService(configService as ConfigService);
+    const storageService = new SupabaseStorageAdapter(configService as ConfigService);
     jest
       .spyOn(storageService as unknown as { client: unknown }, 'client', 'get')
       .mockReturnValue(supabaseClient);

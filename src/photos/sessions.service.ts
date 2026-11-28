@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { resolveEventsBucket } from '../common/storage/storage.config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { plainToInstance } from 'class-transformer';
@@ -206,7 +207,7 @@ export class SessionsService {
       throw new NotFoundException(EXCEPTION_RESPONSE.SESSION_NOT_FOUND);
     }
 
-    const bucket = this.resolveBucket();
+    const bucket = resolveEventsBucket(this.configService);
     const storagePath = `${event.id}/${randomUUID()}.${extension}`;
 
     const signedUrl = await this.photosService.createStorageUploadUrl(bucket, storagePath);
@@ -242,7 +243,7 @@ export class SessionsService {
       return plainToInstance(PhotoResponseDto, photo, { excludeExtraneousValues: true });
     }
 
-    const bucket = this.resolveBucket();
+    const bucket = resolveEventsBucket(this.configService);
     photo.publicUrl = this.photosService.getPublicUrl(bucket, photo.storagePath);
     photo.status = PhotoStatus.READY;
     const saved = await this.photoRepository.save(photo);
@@ -467,7 +468,7 @@ export class SessionsService {
       throw new BadRequestException('Either sessionToken or eventToken must be provided');
     }
 
-    const bucket = this.resolveBucket();
+    const bucket = resolveEventsBucket(this.configService);
     const extension = SESSION_UPLOAD_MIME_EXTENSIONS[dto.mime];
     if (!extension) {
       throw new BadRequestException('Only image/jpeg is allowed');
@@ -532,7 +533,7 @@ export class SessionsService {
       throw new BadRequestException('Photo is missing minimized storage path');
     }
 
-    const bucket = this.resolveBucket();
+    const bucket = resolveEventsBucket(this.configService);
     photo.publicUrl = this.photosService.getPublicUrl(bucket, photo.storagePath);
     photo.minimizedPublicUrl = this.photosService.getPublicUrl(bucket, photo.minimizedStoragePath);
     photo.status = PhotoStatus.READY;
@@ -608,14 +609,6 @@ export class SessionsService {
       minimizedUrl: photo.minimizedPublicUrl,
       position: photo.id,
     };
-  }
-
-  private resolveBucket(): string {
-    const stage = this.configService.get<string>('STAGE');
-    const nodeEnv = this.configService.get<string>('NODE_ENV');
-    const current = (stage ?? nodeEnv ?? 'local').toLowerCase();
-
-    return current === 'production' || current === 'prod' ? 'prod' : 'local';
   }
 
   private eventDisplayTimeZone(): string {

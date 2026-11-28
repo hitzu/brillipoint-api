@@ -4,10 +4,7 @@ import { StoragePort } from './storage.port';
 import { SupabaseStorageAdapter } from './supabase-storage.adapter';
 
 @Module({
-  providers: [
-    SupabaseStorageAdapter,
-    { provide: StoragePort, useExisting: SupabaseStorageAdapter },
-  ],
-  exports: [StoragePort, SupabaseStorageAdapter],
+  providers: [{ provide: StoragePort, useClass: SupabaseStorageAdapter }],
+  exports: [StoragePort],
 })
 export class StorageModule {}

@@ -4,6 +4,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 
 import { Photo } from '../photos/entities/photo.entity';
 import { Session } from '../photos/entities/session.entity';
+import { StorageModule } from '../common/storage/storage.module';
 import { EventsModule } from '../events/events.module';
 import { PhotosModule } from '../photos/photos.module';
 import { ReconciliationController } from './reconciliation.controller';
@@ -15,6 +16,7 @@ import { ReconciliationService } from './reconciliation.service';
     TypeOrmModule.forFeature([Photo, Session]),
     EventsModule,
     PhotosModule,
+    StorageModule,
   ],
   controllers: [ReconciliationController],
   providers: [ReconciliationService],

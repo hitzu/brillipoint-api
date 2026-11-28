@@ -12,7 +12,8 @@ import { Event } from '../events/entities/event.entity';
 import { EventTheme } from '../events/entities/event-themes.entity';
 import { EventFactory } from '../../test/factories/events/event.factory';
 import { EventThemeFactory } from '../../test/factories/events/event-theme.factory';
-import { StorageService } from '../common/storage/storage.service';
+import { StoragePort } from '../common/storage/storage.port';
+import { SupabaseStorageAdapter } from '../common/storage/supabase-storage.adapter';
 import {
   ThemeAssetOwnerType,
   ThemeAssetSlot,
@@ -55,8 +56,8 @@ describe('ThemeAssetUploadsService', () => {
     };
 
     // Mock ONLY the Supabase boundary — same technique as the prep-profile
-    // spec: a real StorageService with its private `client` getter spied on.
-    const storageService = new StorageService(configService as ConfigService);
+    // spec: a real SupabaseStorageAdapter with its private `client` getter spied on.
+    const storageService = new SupabaseStorageAdapter(configService as ConfigService);
     jest
       .spyOn(storageService as unknown as { client: unknown }, 'client', 'get')
       .mockReturnValue(supabaseClient);
@@ -72,7 +73,7 @@ describe('ThemeAssetUploadsService', () => {
           provide: getRepositoryToken(Event),
           useValue: TestDataSource.getRepository(Event),
         },
-        { provide: StorageService, useValue: storageService },
+        { provide: StoragePort, useValue: storageService },
       ],
     }).compile();
 

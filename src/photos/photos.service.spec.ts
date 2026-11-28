@@ -4,6 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { StoragePort } from '../common/storage/storage.port';
+import { SupabaseStorageAdapter } from '../common/storage/supabase-storage.adapter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { EventTheme } from '../events/entities/event-themes.entity';
@@ -39,6 +41,7 @@ describe('PhotosService', () => {
   let storageCreateSignedUploadUrl: jest.Mock;
   let storageFrom: jest.Mock;
   let storageRemove: jest.Mock;
+  let storageUrl: string | undefined;
 
   beforeEach(async () => {
     const loggerMock = {
@@ -48,6 +51,7 @@ describe('PhotosService', () => {
       warn: jest.fn(),
       debug: jest.fn(),
     };
+    storageUrl = 'https://test.supabase.co';
     storageCreateSignedUploadUrl = jest.fn();
     storageRemove = jest.fn().mockResolvedValue({ error: null });
     storageFrom = jest.fn(() => ({
@@ -62,6 +66,7 @@ describe('PhotosService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PhotosService,
+        { provide: StoragePort, useClass: SupabaseStorageAdapter },
         EventsService,
         {
           provide: EventThemeService,
@@ -74,8 +79,10 @@ describe('PhotosService', () => {
           provide: ConfigService,
           useValue: {
             get: jest.fn((key: string) => {
+              if (key === 'MEDIA_STORAGE_EVENTS_BUCKET') return 'event-files';
+
               if (key === 'SUPABASE_URL') {
-                return 'https://test.supabase.co';
+                return storageUrl;
               }
 
               if (key === 'SUPABASE_SERVICE_ROLE_KEY') {
@@ -118,6 +125,22 @@ describe('PhotosService', () => {
     eventFactory = new EventFactory(TestDataSource);
     photoFactory = new PhotoFactory(TestDataSource);
     sessionFactory = new SessionFactory(TestDataSource);
+  });
+
+  describe('createStorageUploadUrl', () => {
+    it('only requires a signed URL for the Photobook upload path', async () => {
+      // Arrange
+      storageCreateSignedUploadUrl.mockResolvedValue({
+        data: { signedUrl: 'https://signed.example/photo' },
+        error: null,
+      });
+
+      // Act
+      const result = await service.createStorageUploadUrl('event-files', 'photo.jpg');
+
+      // Assert
+      expect(result).toBe('https://signed.example/photo');
+    });
   });
 
   describe('listByEventToken', () => {
@@ -258,8 +281,42 @@ describe('PhotosService', () => {
     });
   });
 
+  describe('bulkSeed', () => {
+    it('preserves the explicit legacy bucket path and does not reinsert existing photos', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+      const input = { eventToken: event.token, storageBase: 'seed-bucket/custom', count: 1 };
+
+      // Act
+      const [first] = await service.bulkSeed(input);
+      const [second] = await service.bulkSeed(input);
+
+      // Assert
+      expect(second.id).toBe(first.id);
+      expect(second).toMatchObject({
+        storagePath: 'seed-bucket/custom/1.jpg',
+        publicUrl: 'https://test.supabase.co/storage/v1/object/public/seed-bucket/custom/1.jpg',
+      });
+    });
+
+    it('keeps the legacy public URL when no storage URL is configured', async () => {
+      // Arrange
+      storageUrl = undefined;
+      const event = await eventFactory.create();
+
+      // Act
+      const [photo] = await service.bulkSeed({ eventToken: event.token, count: 1 });
+
+      // Assert
+      expect(photo.publicUrl).toBe(
+        'https://uljzbxuxzknilubykrlw.supabase.co/storage/v1/object/public/local/photobooth/event_1/1.jpg',
+      );
+    });
+  });
+
   describe('remove', () => {
-    it('deletes the photo row and removes both files from its bucket', async () => {
+    it('deletes the photo and removes both paths from the configured bucket, not the stored URL', async () => {
+      // Arrange
       const photo = await photoFactory.create({
         storagePath: 'photobooth/1/a.jpg',
         minimizedStoragePath: 'photobooth/1/minimized/a.jpg',
@@ -267,9 +324,11 @@ describe('PhotosService', () => {
           'https://test.supabase.co/storage/v1/object/public/prod/photobooth/1/a.jpg',
       });
 
+      // Act
       await service.remove(photo.id);
 
-      expect(storageFrom).toHaveBeenCalledWith('prod');
+      // Assert
+      expect(storageFrom).toHaveBeenCalledWith('event-files');
       expect(storageRemove).toHaveBeenCalledWith([
         'photobooth/1/a.jpg',
         'photobooth/1/minimized/a.jpg',

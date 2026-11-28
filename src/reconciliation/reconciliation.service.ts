@@ -2,10 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cron } from '@nestjs/schedule';
 import { Repository } from 'typeorm';
-import { ConfigService } from '@nestjs/config';
 
 import { EventsService } from '../events/events.service';
-import { PhotosService } from '../photos/photos.service';
+import { StoragePort } from '../common/storage/storage.port';
 import { Photo } from '../photos/entities/photo.entity';
 import { PhotoStatus } from '../photos/enums';
 import { Session } from '../photos/entities/session.entity';
@@ -21,8 +20,7 @@ export class ReconciliationService {
     @InjectRepository(Session)
     private readonly sessionRepository: Repository<Session>,
     private readonly eventsService: EventsService,
-    private readonly photosService: PhotosService,
-    private readonly configService: ConfigService,
+    private readonly storage: StoragePort,
     private readonly cache: SessionsCache,
   ) { }
 
@@ -31,13 +29,13 @@ export class ReconciliationService {
     const activeEvent = await this.eventsService.findActive();
     if (!activeEvent) return { reconciled: 0 };
 
-    const bucket = this.resolveBucket();
+    const bucket = this.storage.eventsBucket;
 
-    const supabaseFiles = new Set(
-      await this.photosService.listFiles(bucket, String('photobooth/' + activeEvent.id)),
+    const storedFiles = new Set(
+      await this.storage.listFiles(bucket, `photobooth/${activeEvent.id}`),
     );
 
-    if (supabaseFiles.size === 0) return { reconciled: 0 };
+    if (storedFiles.size === 0) return { reconciled: 0 };
 
     const processingPhotos = await this.photoRepository.find({
       where: { eventId: activeEvent.id, status: PhotoStatus.PROCESSING },
@@ -47,9 +45,9 @@ export class ReconciliationService {
     let shouldInvalidateGallery = false;
 
     for (const photo of processingPhotos) {
-      if (!supabaseFiles.has(photo.storagePath)) continue;
+      if (!storedFiles.has(photo.storagePath)) continue;
 
-      photo.publicUrl = this.photosService.getPublicUrl(bucket, photo.storagePath);
+      photo.publicUrl = this.storage.getPublicUrl(photo.storagePath, bucket);
       photo.status = PhotoStatus.READY;
       await this.photoRepository.save(photo);
 
@@ -83,10 +81,5 @@ export class ReconciliationService {
     }
 
     return { reconciled };
-  }
-
-  private resolveBucket(): string {
-    const nodeEnv = this.configService.get<string>('NODE_ENV') ?? 'local';
-    return nodeEnv === 'production' || nodeEnv === 'prod' ? 'prod' : 'local';
   }
 }

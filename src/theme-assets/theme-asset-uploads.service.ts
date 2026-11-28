@@ -8,7 +8,7 @@ import { plainToInstance } from 'class-transformer';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 
-import { StorageService } from '../common/storage/storage.service';
+import { StoragePort } from '../common/storage/storage.port';
 import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
 import { EventTheme } from '../events/entities/event-themes.entity';
 import { Event } from '../events/entities/event.entity';
@@ -54,7 +54,7 @@ export class ThemeAssetUploadsService {
     private readonly eventThemeRepository: Repository<EventTheme>,
     @InjectRepository(Event)
     private readonly eventRepository: Repository<Event>,
-    private readonly storageService: StorageService,
+    private readonly storageService: StoragePort,
   ) {}
 
   async createSignedUploadUrl(

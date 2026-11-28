@@ -19,6 +19,7 @@ describe('SessionVideosService', () => {
   let cache: SessionsCache;
   let sessionFactory: SessionFactory;
   let videoFactory: SessionVideoFactory;
+  let eventBucket: string | undefined;
 
   beforeEach(async () => {
     const photosService = {
@@ -26,7 +27,12 @@ describe('SessionVideosService', () => {
         async (bucket: string, path: string) => `https://signed.example/${bucket}/${path}`,
       ),
     };
-    const configService = { get: jest.fn(() => 'local') };
+    eventBucket = undefined;
+    const configService = {
+      get: jest.fn((key: string) =>
+        key === 'MEDIA_STORAGE_EVENTS_BUCKET' ? eventBucket : 'local',
+      ),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -62,6 +68,22 @@ describe('SessionVideosService', () => {
         video: result.video.photoPath,
         poster: result.poster.photoPath,
       }).toEqual({ video: `local/${base}.mp4`, poster: `local/${base}.jpg` });
+    });
+
+    it('returns the configured event bucket in both Photobook paths', async () => {
+      // Arrange
+      eventBucket = 'event-files';
+      const session = await sessionFactory.create();
+
+      // Act
+      const result = await service.createUploadUrls(session.sessionToken);
+
+      // Assert
+      const base = `event-files/photobooth/${session.eventId}/videos/${result.fileId}`;
+      expect([result.video.photoPath, result.poster.photoPath]).toEqual([
+        `${base}.mp4`,
+        `${base}.jpg`,
+      ]);
     });
 
     it('should return a presigned url for each file', async () => {

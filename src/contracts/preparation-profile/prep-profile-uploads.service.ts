@@ -12,7 +12,7 @@ import { Repository } from 'typeorm';
 import { Contract } from '../entities/contract.entity';
 import { PrepProfileUploadUrlDto } from './dto/prep-profile-upload-url.dto';
 import { assertPrepProfileQuestionId } from './prep-profile.validation';
-import { StorageService } from '../../common/storage/storage.service';
+import { StoragePort } from '../../common/storage/storage.port';
 import {
   TATTOO_DESIGNS_QUESTION_ID,
   hasTattooDesignsTrigger,
@@ -42,7 +42,7 @@ export class PrepProfileUploadsService {
   constructor(
     @InjectRepository(Contract)
     private readonly contractsRepository: Repository<Contract>,
-    private readonly storageService: StorageService,
+    private readonly storageService: StoragePort,
   ) {}
 
   getPublicUrl(path: string): string {

@@ -11,7 +11,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 
-import { StorageService } from '../common/storage/storage.service';
+import { StoragePort } from '../common/storage/storage.port';
 import { PAYMENT_METHOD } from '../contracts/types/payment-method.types';
 import type { CreatePaymentDto } from './dto/create-payment.dto';
 import {
@@ -36,7 +36,7 @@ export class PaymentsService {
   constructor(
     @InjectRepository(Payment)
     private readonly paymentsRepository: Repository<Payment>,
-    private readonly storageService: StorageService,
+    private readonly storageService: StoragePort,
   ) {}
 
   private receiptPrefix(contractId: number): string {
