@@ -15,6 +15,9 @@ export class Brand extends BaseTimeEntity {
   @Column('text', { name: 'logo_url', nullable: true })
   logoUrl: string | null = null;
 
+  @Column('text', { name: 'logo_path', nullable: true })
+  logoPath: string | null = null;
+
   @Column('text', { name: 'phone_number', nullable: true })
   phoneNumber: string | null = null;
 

@@ -32,6 +32,9 @@ export class Carousel extends BaseTimeEntity {
   @Column('text', { name: 'image_url' })
   imageUrl!: string;
 
+  @Column('text', { name: 'image_path', nullable: true })
+  imagePath: string | null = null;
+
   @Column('text', { name: 'cta_label', nullable: true })
   ctaLabel: string | null = null;
 

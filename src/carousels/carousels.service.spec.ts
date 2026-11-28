@@ -28,6 +28,30 @@ describe('CarouselsService', () => {
     brandFactory = new BrandFactory(TestDataSource);
   });
 
+  it('stores an image path independently of the existing public URL', async () => {
+    // Arrange
+    const imageUrl = 'https://legacy.example/gallery.png';
+    const imagePath = 'carousels/gallery.png';
+    const carousel = await carouselFactory.make({
+      page: 'home',
+      section: 'media',
+      brandId: null,
+      imageUrl,
+    });
+    const repository = TestDataSource.getRepository(Carousel);
+
+    // Act
+    const { id } = await repository.save(Object.assign(carousel, { imagePath }));
+    const stored = await repository.findOneByOrFail({ id });
+    const [response] = await service.findByPageSection('home', 'media', undefined);
+
+    // Assert
+    expect({ imagePath: stored.imagePath, imageUrl: response.imageUrl }).toEqual({
+      imagePath,
+      imageUrl,
+    });
+  });
+
   describe('findByPageSection', () => {
     it('should return active items matching page, section, and brandId', async () => {
       // Arrange

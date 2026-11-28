@@ -28,6 +28,24 @@ describe('BrandsService', () => {
     brandFactory = new BrandFactory(TestDataSource);
   });
 
+  it('stores a logo path independently of the existing public URL', async () => {
+    // Arrange
+    const logoUrl = 'https://legacy.example/brand.png';
+    const logoPath = 'brands/brand.png';
+    const brand = await brandFactory.make({ logoUrl });
+
+    // Act
+    const { id } = await repository.save(Object.assign(brand, { logoPath }));
+    const stored = await repository.findOneByOrFail({ id });
+    const response = await service.findOne(id);
+
+    // Assert
+    expect({ logoPath: stored.logoPath, logoUrl: response.logoUrl }).toEqual({
+      logoPath,
+      logoUrl,
+    });
+  });
+
   describe('create', () => {
     describe('Happy Path - Valid Brand Creation', () => {
       it('should create a brand with valid DTO', async () => {
