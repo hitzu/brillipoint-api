@@ -55,3 +55,12 @@
 { "title": "Privacidad y autorizaciones (BrilliSpot)", "content": "El uso de imágenes por el proveedor para portafolio/redes se rige por autorización expresa del cliente. La entrega se limita a uso personal; no implica cesión de derechos para fines comerciales sin autorización previa." },
 { "title": "Alcances y exclusiones (BrilliSpot)", "content": "No incluye servicio de fotógrafo/impresión, múltiples sedes, traslados fuera de la sede contratada, diseño personalizado del backdrop ni props. Estos conceptos pueden cotizarse como extras; traslados/viáticos aplican conforme a metodología vigente." }
 ]
+
+### Local R2 buckets
+
+Run `bash scripts/r2-configure-local.sh` for an offline plan. With Wrangler on
+PATH, an OAuth login and `CLOUDFLARE_ACCOUNT_ID` set, add `--apply` to create
+missing local buckets and replace both CORS policies (default frontend origin:
+`http://localhost:4000`; override with `--origin`). Only the public bucket
+gets an r2.dev URL. If an operation fails, earlier writes may have succeeded;
+rerun after resolving the error. Production buckets are not targeted.

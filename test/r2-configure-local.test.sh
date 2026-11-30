@@ -11,6 +11,22 @@ set -euo pipefail
 [[ $1 == --config && $3 == r2 && $4 == bucket ]]
 grep -q '"account_id":"11111111111111111111111111111111"' "$2"
 [[ -z ${CLOUDFLARE_API_TOKEN+x} ]]
+if [[ $5 == info || $5 == create ]]; then
+  bucket=$6
+  [[ $bucket == brillipoint-local-public || $bucket == brillipoint-local-private ]]
+  printf '%s %s\n' "$5" "$bucket" >> "$TRACE"
+  if [[ $5 == info ]]; then
+    [[ $7 == --json ]]
+    if [[ ! -e "$STATE/$bucket.exists" ]]; then
+      echo 'The specified bucket does not exist. [code: 10006]' >&2
+      exit 1
+    fi
+  else
+    [[ $7 == --update-config=false ]]
+    touch "$STATE/$bucket.exists"
+  fi
+  exit 0
+fi
 bucket=$7
 [[ $bucket == brillipoint-local-public || $bucket == brillipoint-local-private ]]
 printf '%s %s %s\n' "$5" "$6" "$bucket" >> "$TRACE"
@@ -34,51 +50,6 @@ case "$5/$6" in
   dev-url/enable)
     [[ $bucket == brillipoint-local-public && $8 == --force ]]
     touch "$STATE/$bucket.enabled" ;;
-  cors/list)
-    if [[ ${DRIFT:-} == auth ]]; then
-      printf 'Access denied. [code: 10003]\n' >&2
-      exit 1
-    elif [[ ${DRIFT:-} == network ]]; then
-      printf 'Connection interrupted.\n' >&2
-      exit 1
-    elif [[ ${DRIFT:-} == mixed-network || ${DRIFT:-} == mixed-policy || ${DRIFT:-} == non-sgr ]]; then
-      printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
-      printf '  \033[1mThe CORS configuration does not exist.\033[0m [code: 10059]\n' >&2
-      case "$DRIFT" in
-        mixed-network) printf '\033[31mConnection interrupted.\033[m\n' >&2 ;;
-        mixed-policy) printf '\033[1mallowed_origins: https://existing.example\033[0m\n' >&2 ;;
-        non-sgr) printf '\033[2K' >&2 ;;
-      esac
-      exit 1
-    elif [[ ${DRIFT:-} == mixed-code ]]; then
-      printf '  The CORS configuration does not exist. [code: 10059]\nAccess denied. [code: 10003]\n' >&2
-      exit 1
-    elif [[ ${DRIFT:-} == wrong-message ]]; then
-      printf 'An unexpected error occurred. [code: 10059]\n' >&2
-      exit 1
-    elif [[ ${DRIFT:-} == unknown-cors ]]; then
-      printf 'Unrecognized CORS status\n'
-    elif [[ ${DRIFT:-} == cors && $bucket == *-private ]]; then
-      printf 'allowed_origins:      http://localhost:9999\n'
-    elif [[ -f "$STATE/$bucket.cors" ]]; then
-      origin=$(sed -n 's/.*"origins":\["\([^"]*\)"\].*/\1/p' "$STATE/$bucket.cors")
-      printf 'allowed_origins:  %s\nallowed_methods:  HEAD, GET, PUT\nallowed_headers:  content-type\nexposed_headers:  (no exposed headers)\nmax_age_seconds:  3600\n' "$origin"
-    elif [[ ${EMPTY_STYLE:-} == success ]]; then
-      printf "There is no CORS configuration defined for bucket '%s'.\n" "$bucket"
-    else
-      printf "⛅️ wrangler 4.169.0\n────────────────────\nListing CORS rules for bucket '%s'...\n" "$bucket"
-      if [[ ${EMPTY_STYLE:-} == plain-error ]]; then
-        printf '✘ [ERROR] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
-        printf '  The CORS configuration does not exist. [code: 10059]\n\n' >&2
-      else
-        printf '\033[31m✘ \033[0m[\033[31;1mERROR\033[0m] A request to the Cloudflare API (/accounts/%s/r2/buckets/%s/cors) failed.\n\n' "$CLOUDFLARE_ACCOUNT_ID" "$bucket" >&2
-        printf '  \033[1mThe CORS configuration does not exist.\033[0m [code: 10059]\033[m\n\n' >&2
-      fi
-      printf '  If you think this is a bug, please open an issue at:\n' >&2
-      printf '  https://github.com/cloudflare/workers-sdk/issues/new/choose\n\n' >&2
-      printf '🪵  Logs were written to "/tmp/wrangler-offline-test.log"\n' >&2
-      exit 1
-    fi ;;
   cors/set)
     [[ $8 == --file && ${10} == --force ]]
     cp "$9" "$STATE/$bucket.cors" ;;
@@ -106,35 +77,28 @@ run 2 --origin 'http://localhost:99999'
 ACCOUNT=wrong run 2 --apply
 [[ ! -e "$scratch/trace" ]]
 
-for drift in custom exposed cors unknown-domain unknown-url unknown-cors auth network mixed-code wrong-message mixed-network mixed-policy non-sgr; do
+touch "$scratch/state/brillipoint-local-public.exists" "$scratch/state/brillipoint-local-private.exists"
+for drift in custom exposed unknown-domain unknown-url; do
   DRIFT="$drift" run 1 --apply
-  [[ -z "$(ls -A "$scratch/state")" ]]
 done
-! grep -Eq '^(dev-url enable|cors set)' "$scratch/trace"
+if grep -Eq '^(dev-url enable|cors set|create)' "$scratch/trace"; then exit 1; fi
 
+rm "$scratch/state/brillipoint-local-public.exists"
+echo 'old CORS' > "$scratch/state/brillipoint-local-private.cors"
 run 0 --origin http://127.0.0.1:5020 --apply
 for role in public private; do
-  grep -Fq '"origins":["http://127.0.0.1:5020"]' "$scratch/state/brillipoint-local-$role.cors"
-  grep -Fq '"methods":["GET","HEAD","PUT"]' "$scratch/state/brillipoint-local-$role.cors"
-  grep -Fq '"headers":["Content-Type"]' "$scratch/state/brillipoint-local-$role.cors"
+  file="$scratch/state/brillipoint-local-$role"
+  [[ -e "$file.exists" ]]
+  grep -Fq '"origins":["http://127.0.0.1:5020"]' "$file.cors"
+  grep -Fq '"methods":["GET","HEAD","PUT"]' "$file.cors"
+  grep -Fq '"headers":["Content-Type"]' "$file.cors"
 done
-[[ -e "$scratch/state/brillipoint-local-public.enabled" ]]
-[[ ! -e "$scratch/state/brillipoint-local-private.enabled" ]]
 grep -Fxq 'Public URL: https://pub-local-example.r2.dev' "$scratch/out"
-run 0 --origin http://127.0.0.1:5020 --apply
-[[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
+run 0 --apply
+[[ $(grep -c '^create ' "$scratch/trace") == 1 ]]
 [[ $(grep -c '^dev-url enable ' "$scratch/trace") == 1 ]]
-run 1 --apply
-[[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
-mv "$scratch/state" "$scratch/provider-error-state"
-mv "$scratch/trace" "$scratch/provider-error-trace"
-mkdir "$scratch/state"
-for style in success plain-error; do
-  EMPTY_STYLE="$style" run 0 --apply
-  [[ $(grep -c '^cors set ' "$scratch/trace") == 2 ]]
-  [[ $(grep -c '^dev-url enable ' "$scratch/trace") == 1 ]]
-  mv "$scratch/state" "$scratch/$style-state"
-  mv "$scratch/trace" "$scratch/$style-trace"
-  mkdir "$scratch/state"
+[[ ! -e "$scratch/state/brillipoint-local-private.enabled" ]]
+for role in public private; do
+  grep -Fq '"origins":["http://localhost:4000"]' "$scratch/state/brillipoint-local-$role.cors"
 done
-printf 'Local R2 CORS and public access: all offline checks passed.\n'
+printf 'Local R2 provisioning: all offline checks passed.\n'
