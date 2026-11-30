@@ -1,5 +1,7 @@
 import { Expose } from 'class-transformer';
 
+import { ResolveMediaUrl } from '../../common/storage/catalog-media-url';
+
 export class CarouselDto {
   @Expose()
   id!: number;
@@ -26,6 +28,7 @@ export class CarouselDto {
   description: string | null = null;
 
   @Expose()
+  @ResolveMediaUrl('imagePath')
   imageUrl!: string;
 
   @Expose()

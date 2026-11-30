@@ -1,5 +1,5 @@
 import { Expose } from 'class-transformer';
-import { IsNumber, IsString } from 'class-validator';
+import { IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class PrepProfileUploadUrlDto {
   @Expose()
@@ -18,12 +18,13 @@ export class PrepProfileUploadUrlDto {
   @IsString()
   signedUrl!: string;
 
+  /** Supabase-only; R2 signs the URL itself and returns no token. */
   @Expose()
+  @IsOptional()
   @IsString()
-  token!: string;
+  token?: string;
 
   @Expose()
   @IsString()
   publicUrl!: string;
 }
-

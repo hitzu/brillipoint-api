@@ -11,6 +11,7 @@ import { ContractPackageFactory } from '@factories/contracts/contract-package.fa
 import { PackageFactory } from '@factories/packages/package.factory';
 import { BOOKING_PURPOSE } from '../../bookings/constants/booking_purpose.enum';
 import { Carousel } from '../../carousels/entities/carousel.entity';
+import { CatalogMediaUrl } from '../../common/storage/catalog-media-url';
 import { AppDataSource as TestDataSource } from '../../config/database/data-source';
 import { Contract } from '../entities/contract.entity';
 import { ContractPreparationProfile } from '../entities/contract-preparation-profile.entity';
@@ -152,6 +153,42 @@ describe('ContractsPreparationProfileService (tattoo catalog designs)', () => {
         imageUrl: 'https://cdn.example/estrella.png',
       },
     ]);
+  });
+
+  it('should snapshot the path-resolved URL for a new choice and keep the legacy URL otherwise', async () => {
+    const contract = await createContract({ token: 'cat-path' });
+    const withPath = await createCatalogRow({
+      title: 'Con path',
+      imagePath: 'carousels/7.png',
+    });
+    const legacy = await createCatalogRow({ title: 'Legada' });
+    CatalogMediaUrl.bind({
+      getPublicUrl: (path: string) => `https://media.test/${path}`,
+    });
+
+    try {
+      const res = await service.setTattooDesigns({
+        token: 'cat-path',
+        phone: PHONE,
+        assets: uploads(contract.id, 1),
+        catalogDesignIds: [withPath.id, legacy.id],
+      });
+
+      expect(res.answers[TATTOO_CATALOG_QUESTION_ID]).toEqual([
+        {
+          carouselId: withPath.id,
+          title: 'Con path',
+          imageUrl: 'https://media.test/carousels/7.png',
+        },
+        {
+          carouselId: legacy.id,
+          title: 'Legada',
+          imageUrl: 'https://cdn.example/mariposa.png',
+        },
+      ]);
+    } finally {
+      CatalogMediaUrl.unbind();
+    }
   });
 
   it('should cap uploads and catalog choices independently at 10 each', async () => {

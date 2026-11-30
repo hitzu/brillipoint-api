@@ -1,6 +1,8 @@
 import { Expose } from 'class-transformer';
 import { IsDate, IsNumber, IsString } from 'class-validator';
 
+import { ResolveMediaUrl } from '../../common/storage/catalog-media-url';
+
 export class BrandDto {
   @Expose()
   @IsNumber()
@@ -11,6 +13,7 @@ export class BrandDto {
   name!: string;
 
   @Expose()
+  @ResolveMediaUrl('logoPath')
   @IsString()
   logoUrl: string | null;
 

@@ -9,6 +9,7 @@ import { plainToInstance } from 'class-transformer';
 import { In, Repository } from 'typeorm';
 
 import { Carousel } from '../../carousels/entities/carousel.entity';
+import { CatalogMediaUrl } from '../../common/storage/catalog-media-url';
 import { Contract } from '../entities/contract.entity';
 import { ContractPreparationProfile } from '../entities/contract-preparation-profile.entity';
 import type { PrepProfileAssetsMode } from './dto/prep-profile-public.query.dto';
@@ -585,7 +586,7 @@ export class ContractsPreparationProfileService {
       return {
         carouselId: row.id,
         title: row.title ?? '',
-        imageUrl: row.imageUrl,
+        imageUrl: CatalogMediaUrl.resolve(row.imagePath, row.imageUrl),
       };
     });
   }

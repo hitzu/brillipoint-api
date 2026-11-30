@@ -1,5 +1,5 @@
 import { Expose } from 'class-transformer';
-import { IsString } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 
 export class ThemeAssetUploadUrlDto {
   @Expose()
@@ -14,9 +14,11 @@ export class ThemeAssetUploadUrlDto {
   @IsString()
   signedUrl!: string;
 
+  /** Supabase-only; R2 signs the URL itself and returns no token. */
   @Expose()
+  @IsOptional()
   @IsString()
-  token!: string;
+  token?: string;
 
   @Expose()
   @IsString()
