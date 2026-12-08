@@ -14,11 +14,17 @@ describe('SessionsController', () => {
   let controller: SessionsController;
   let authGuard: AuthGuard;
   let clearCacheMock: jest.MockedFunction<SessionsService['clearCache']>;
+  let getGalleryMock: jest.MockedFunction<SessionsService['getGallery']>;
+  let getGalleryPageMock: jest.MockedFunction<SessionsService['getGalleryPage']>;
+  let getSessionPreviewMock: jest.MockedFunction<SessionsService['getSessionPreview']>;
   let verifyTokenMock: jest.MockedFunction<TokenService['verifyToken']>;
   let decodeTokenMock: jest.MockedFunction<TokenService['decodeToken']>;
 
   beforeEach(async () => {
     clearCacheMock = jest.fn();
+    getGalleryMock = jest.fn();
+    getGalleryPageMock = jest.fn();
+    getSessionPreviewMock = jest.fn();
     verifyTokenMock = jest.fn();
     decodeTokenMock = jest.fn();
 
@@ -29,7 +35,10 @@ describe('SessionsController', () => {
           provide: SessionsService,
           useValue: {
             clearCache: clearCacheMock,
-          } satisfies Pick<SessionsService, 'clearCache'>,
+            getGallery: getGalleryMock,
+            getGalleryPage: getGalleryPageMock,
+            getSessionPreview: getSessionPreviewMock,
+          } satisfies Pick<SessionsService, 'clearCache' | 'getGallery' | 'getGalleryPage' | 'getSessionPreview'>,
         },
         {
           provide: TokenService,
@@ -98,6 +107,37 @@ describe('SessionsController', () => {
     expect(verifyTokenMock).toHaveBeenCalledWith('valid-token');
     expect(clearCacheMock).toHaveBeenCalledTimes(1);
     expect(request.user).toEqual(decodedToken);
+  });
+
+  it('should preserve the legacy gallery service call when neither paging parameter is present', async () => {
+    getGalleryMock.mockResolvedValue({ event: {} as never, sessions: [] });
+
+    await controller.getGallery('6f01177a-d7ef-4342-a6e1-618da5230a06');
+
+    expect(getGalleryMock).toHaveBeenCalledWith('6f01177a-d7ef-4342-a6e1-618da5230a06');
+    expect(getGalleryPageMock).not.toHaveBeenCalled();
+  });
+
+  it('should opt into 16-item paging for cursor-only requests and reject out-of-range limits', async () => {
+    getGalleryPageMock.mockResolvedValue({ event: {} as never, sessions: [], hasMore: false, nextCursor: null });
+
+    await controller.getGallery('6f01177a-d7ef-4342-a6e1-618da5230a06', undefined, 'opaque');
+
+    expect(getGalleryPageMock).toHaveBeenCalledWith(
+      '6f01177a-d7ef-4342-a6e1-618da5230a06',
+      16,
+      'opaque',
+    );
+    expect(() => controller.getGallery('6f01177a-d7ef-4342-a6e1-618da5230a06', '51'))
+      .toThrow('Gallery page limit must be an integer between 1 and 50');
+  });
+
+  it('should route preview requests to the photos-only service method', async () => {
+    getSessionPreviewMock.mockResolvedValue({ photos: [] });
+
+    await controller.getSessionPreview('9abfe43e-30d9-4614-a0b2-c4ef6ed3a76f');
+
+    expect(getSessionPreviewMock).toHaveBeenCalledWith('9abfe43e-30d9-4614-a0b2-c4ef6ed3a76f');
   });
 });
 

@@ -143,6 +143,19 @@ export class GalleryResponseDto {
   sessions!: GallerySessionItemDto[];
 }
 
+export class GalleryPageResponseDto extends GalleryResponseDto {
+  @ApiProperty()
+  hasMore!: boolean;
+
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+}
+
+export class SessionPreviewResponseDto {
+  @ApiProperty({ type: [SessionPhotoItemDto] })
+  photos!: SessionPhotoItemDto[];
+}
+
 export class ClearedSessionsCacheDto {
   @ApiProperty()
   sessions!: number;

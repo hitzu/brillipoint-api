@@ -28,6 +28,8 @@ import {
   SessionPhotoItemDto,
   SessionPhotoDto,
   SessionResponseDto,
+  GalleryPageResponseDto,
+  SessionPreviewResponseDto,
 } from './dto/session-response.dto';
 import { SessionUploadUrlResponseDto } from './dto/create-session-upload-url.dto';
 import { ConfirmPhotoDto } from './dto/confirm-photo.dto';
@@ -36,6 +38,10 @@ import { PhotoResponseDto } from './dto/photo-response.dto';
 import { PhotosService } from './photos.service';
 import { SessionVideosService } from './session-videos.service';
 import { ClearedSessionsCacheCounts, SessionsCache } from './sessions.cache';
+import {
+  decodeSessionGalleryCursor,
+  encodeSessionGalleryCursor,
+} from './session-gallery-cursor';
 
 const EVENT_EXPIRATION_DAYS = 15;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -307,6 +313,19 @@ export class SessionsService {
   }
 
   async getSession(sessionToken: string): Promise<SessionResponseDto> {
+    return this.buildSessionResponse(sessionToken, true, true);
+  }
+
+  async getSessionPreview(sessionToken: string): Promise<SessionPreviewResponseDto> {
+    const session = await this.buildSessionResponse(sessionToken, false, false);
+    return { photos: session.event.status === 'finished' ? [] : session.photos };
+  }
+
+  private async buildSessionResponse(
+    sessionToken: string,
+    includeVideos: boolean,
+    useLegacyCache: boolean,
+  ): Promise<SessionResponseDto> {
     const session = await this.sessionRepository.findOne({
       where: { sessionToken },
       relations: ['event'],
@@ -322,7 +341,7 @@ export class SessionsService {
       session.event ?? null,
     );
 
-    const cached = this.cache.getSession(sessionToken);
+    const cached = useLegacyCache ? this.cache.getSession(sessionToken) : undefined;
     if (
       cached &&
       cached.photos.every((photo) => this.hasUsableSessionPhotoItem(photo)) &&
@@ -363,10 +382,12 @@ export class SessionsService {
       },
     };
 
-    const videos = (await this.sessionVideos.listBySessionIds([session.id])).get(session.id);
-    if (videos) result.videos = videos;
+    if (includeVideos) {
+      const videos = (await this.sessionVideos.listBySessionIds([session.id])).get(session.id);
+      if (videos) result.videos = videos;
+    }
 
-    if (session.status === 'complete') {
+    if (useLegacyCache && session.status === 'complete') {
       this.cache.setSession(sessionToken, result);
     }
 
@@ -454,6 +475,104 @@ export class SessionsService {
 
     this.cache.setGallery(eventToken, result);
     return result;
+  }
+
+  async getGalleryPage(
+    eventToken: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<GalleryPageResponseDto> {
+    const event = await this.eventsService.findOneByToken(eventToken);
+    const eventBooking = await this.eventsService.findEventBooking(event.contractId);
+    const eventStatus = this.eventsService.getPublicEventStatus(eventBooking, event);
+    const decodedCursor = cursor !== undefined ? decodeSessionGalleryCursor(cursor) : undefined;
+
+    const sessionsQuery = this.sessionRepository
+      .createQueryBuilder('session')
+      .where('session.eventId = :eventId', { eventId: event.id })
+      .andWhere(
+        `(session.photoCount > 0 OR EXISTS (
+          SELECT 1 FROM photos gallery_photo
+          WHERE gallery_photo.session_id = session.id
+            AND gallery_photo.status = :ready
+            AND gallery_photo.deleted_at IS NULL
+            AND gallery_photo.public_url IS NOT NULL
+            AND gallery_photo.public_url <> ''
+            AND LOWER(gallery_photo.storage_path) NOT LIKE :gifSuffix
+            AND LOWER(gallery_photo.public_url) NOT LIKE :gifSuffix
+        ))`,
+        { ready: PhotoStatus.READY, gifSuffix: '%.gif' },
+      )
+      .orderBy('session.createdAt', 'DESC')
+      .addOrderBy('session.id', 'DESC')
+      .addSelect(
+        `to_char(session.createdAt AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        'cursor_created_at',
+      );
+
+    if (decodedCursor) {
+      sessionsQuery.andWhere(
+        '(session.createdAt < :cursorCreatedAt OR (session.createdAt = :cursorCreatedAt AND session.id < :cursorId))',
+        { cursorCreatedAt: decodedCursor.createdAt, cursorId: decodedCursor.id },
+      );
+    }
+
+    const { entities, raw } = await sessionsQuery.take(limit + 1).getRawAndEntities();
+    const hasMore = entities.length > limit;
+    const visibleSessions = entities.slice(0, limit);
+    const sessionIds = visibleSessions.map((session) => session.id);
+    const photos = sessionIds.length
+      ? await this.photoRepository
+        .createQueryBuilder('photo')
+        .where('photo.sessionId IN (:...sessionIds)', { sessionIds })
+        .andWhere('photo.status = :ready', { ready: PhotoStatus.READY })
+        .orderBy('photo.sessionId')
+        .addOrderBy('photo.createdAt', 'ASC')
+        .addOrderBy('photo.id', 'ASC')
+        .getMany()
+      : [];
+
+    const firstPhotoBySession = new Map<number, Photo>();
+    const usablePhotoCountBySession = new Map<number, number>();
+    for (const photo of photos) {
+      if (photo.sessionId == null || !this.hasUsableGalleryPhoto(photo)) continue;
+      usablePhotoCountBySession.set(
+        photo.sessionId,
+        (usablePhotoCountBySession.get(photo.sessionId) ?? 0) + 1,
+      );
+      if (!firstPhotoBySession.has(photo.sessionId)) {
+        firstPhotoBySession.set(photo.sessionId, photo);
+      }
+    }
+
+    const lastSession = visibleSessions.at(-1);
+    const lastRaw = hasMore && lastSession ? raw[visibleSessions.length - 1] : undefined;
+    const nextCursor = lastSession && typeof lastRaw?.cursor_created_at === 'string'
+      ? encodeSessionGalleryCursor(lastRaw.cursor_created_at, lastSession.id)
+      : null;
+
+    return {
+      event: {
+        eventToken: event.token ?? '',
+        honoreesNames: event.honoreesNames ?? '',
+        date:
+          eventBooking != null
+            ? formatDateTimeInTimeZone(eventBooking.serviceStartsAt, this.eventDisplayTimeZone())
+            : '',
+        albumPhase: event.albumPhrase ?? '',
+        status: eventStatus,
+      },
+      sessions: visibleSessions.map((session) => ({
+        sessionToken: session.sessionToken,
+        coverPhoto: this.toGalleryCoverPhoto(firstPhotoBySession.get(session.id)),
+        photoCount: Math.max(
+          session.photoCount,
+          usablePhotoCountBySession.get(session.id) ?? 0,
+        ),
+      })),
+      hasMore,
+      nextCursor: hasMore ? nextCursor : null,
+    };
   }
 
   clearCache(): { ok: true; cleared: ClearedSessionsCacheCounts } {

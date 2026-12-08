@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
   HttpCode,
@@ -7,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   ValidationPipe,
 } from '@nestjs/common';
 import {
@@ -17,6 +19,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -27,7 +30,9 @@ import { ConfirmPhotoDto } from './dto/confirm-photo.dto';
 import { PresignedUploadDto, PresignedUploadResponseDto } from './dto/presigned-upload.dto';
 import {
   ClearSessionsCacheResponseDto,
+  GalleryPageResponseDto,
   GalleryResponseDto,
+  SessionPreviewResponseDto,
   SessionResponseDto,
 } from './dto/session-response.dto';
 import { SessionsService } from './sessions.service';
@@ -73,12 +78,46 @@ export class SessionsController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Gallery — complete sessions for an event' })
   @ApiParam({ name: 'eventToken', type: String, description: 'Event UUID' })
-  @ApiOkResponse({ type: GalleryResponseDto })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Opt in to cursor paging; defaults to 16 when cursor is supplied. Range: 1–50.',
+  })
+  @ApiQuery({
+    name: 'cursor',
+    required: false,
+    type: String,
+    description: 'Opaque cursor returned by the preceding page.',
+  })
+  @ApiOkResponse({
+    type: GalleryPageResponseDto,
+    description: 'Without limit/cursor this keeps the legacy response; either parameter opts into the paged response.',
+  })
   @ApiNotFoundResponse({ description: 'Event not found' })
   getGallery(
     @Param('eventToken', new ParseUUIDPipe({ version: '4' })) eventToken: string,
-  ): Promise<GalleryResponseDto> {
+    @Query('limit') limitQuery?: string,
+    @Query('cursor') cursor?: string,
+  ): Promise<GalleryResponseDto | GalleryPageResponseDto> {
+    if (limitQuery !== undefined || cursor !== undefined) {
+      const limit = this.parseGalleryPageLimit(limitQuery);
+      return this.sessionsService.getGalleryPage(eventToken, limit, cursor);
+    }
     return this.sessionsService.getGallery(eventToken);
+  }
+
+  @Get(':sessionToken/preview')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Get eligible photos for a session card preview (no videos)' })
+  @ApiParam({ name: 'sessionToken', type: String, description: 'Session UUID' })
+  @ApiOkResponse({ type: SessionPreviewResponseDto })
+  @ApiNotFoundResponse({ description: 'Session not found' })
+  getSessionPreview(
+    @Param('sessionToken', new ParseUUIDPipe({ version: '4' })) sessionToken: string,
+  ): Promise<SessionPreviewResponseDto> {
+    return this.sessionsService.getSessionPreview(sessionToken);
   }
 
   @Post('cache/clear')
@@ -101,6 +140,18 @@ export class SessionsController {
     @Param('sessionToken', new ParseUUIDPipe({ version: '4' })) sessionToken: string,
   ): Promise<SessionResponseDto> {
     return this.sessionsService.getSession(sessionToken);
+  }
+
+  private parseGalleryPageLimit(value?: string): number {
+    if (value === undefined) return 16;
+    if (!/^\d+$/.test(value)) {
+      throw new BadRequestException('Gallery page limit must be an integer between 1 and 50');
+    }
+    const limit = Number(value);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+      throw new BadRequestException('Gallery page limit must be an integer between 1 and 50');
+    }
+    return limit;
   }
 
   @Post('photos/presigned')

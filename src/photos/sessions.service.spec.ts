@@ -12,6 +12,7 @@ import { PhotosService } from './photos.service';
 import { SessionVideosService } from './session-videos.service';
 import { SessionsCache } from './sessions.cache';
 import { SessionsService } from './sessions.service';
+import { encodeSessionGalleryCursor } from './session-gallery-cursor';
 
 jest.mock('node:crypto', () => ({
   randomUUID: jest.fn(() => 'uuid-123'),
@@ -21,6 +22,7 @@ describe('SessionsService', () => {
   let service: SessionsService;
   let env: { STAGE?: string; NODE_ENV?: string };
   let sessionRepository: {
+    createQueryBuilder: jest.Mock;
     findOne: jest.Mock;
     increment: jest.Mock;
     find: jest.Mock;
@@ -56,6 +58,7 @@ describe('SessionsService', () => {
   beforeEach(() => {
     env = { NODE_ENV: 'local' };
     sessionRepository = {
+      createQueryBuilder: jest.fn(),
       findOne: jest.fn(),
       increment: jest.fn(),
       find: jest.fn(),
@@ -627,6 +630,233 @@ describe('SessionsService', () => {
       },
     ]);
     expect(photoRepository.find).toHaveBeenCalled();
+  });
+
+  it('should return only eligible photos for preview without reading or writing the legacy session cache or querying videos', async () => {
+    const session = {
+      id: 7,
+      sessionToken: '9abfe43e-30d9-4614-a0b2-c4ef6ed3a76f',
+      eventId: 12,
+      status: 'complete',
+      photoCount: 2,
+      event: {
+        id: 12,
+        token: '6f01177a-d7ef-4342-a6e1-618da5230a06',
+        honoreesNames: 'Alex y Sam',
+        albumPhrase: 'Nuestro album',
+        contractId: 99,
+      },
+    } as Session;
+    sessionRepository.findOne.mockResolvedValue(session);
+    photoRepository.find.mockResolvedValue([
+      {
+        id: 1,
+        storagePath: 'photobooth/12/a.jpg',
+        publicUrl: 'https://public.example/a.jpg',
+        minimizedPublicUrl: 'https://public.example/a-min.jpg',
+      },
+      {
+        id: 2,
+        storagePath: 'photobooth/12/b.gif',
+        publicUrl: 'https://public.example/b.gif',
+        minimizedPublicUrl: 'https://public.example/b-min.gif',
+      },
+      {
+        id: 3,
+        storagePath: 'photobooth/12/c.jpg',
+        publicUrl: 'https://public.example/c.jpg',
+        minimizedPublicUrl: null,
+      },
+    ] as Photo[]);
+    eventsService.findEventBooking.mockResolvedValue(null);
+    eventsService.getPublicEventStatus.mockReturnValue('active');
+
+    const result = await service.getSessionPreview(session.sessionToken);
+
+    expect(result).toEqual({
+      photos: [
+        {
+          url: 'https://public.example/a.jpg',
+          minimizedUrl: 'https://public.example/a-min.jpg',
+          position: 1,
+        },
+      ],
+    });
+    expect(eventsService.findEventBooking).toHaveBeenCalledWith(99);
+    expect(photoRepository.find).toHaveBeenCalledWith({
+      where: { sessionId: 7, status: PhotoStatus.READY },
+      order: { createdAt: 'ASC' },
+    });
+    expect(cache.getSession).not.toHaveBeenCalled();
+    expect(cache.setSession).not.toHaveBeenCalled();
+    expect(service['sessionVideos'].listBySessionIds).not.toHaveBeenCalled();
+  });
+
+  it('should suppress preview photos when the event status has finished', async () => {
+    const session = {
+      id: 7,
+      sessionToken: '9abfe43e-30d9-4614-a0b2-c4ef6ed3a76f',
+      eventId: 12,
+      status: 'complete',
+      photoCount: 1,
+      event: { id: 12, token: '6f01177a-d7ef-4342-a6e1-618da5230a06', contractId: 99 },
+    } as Session;
+    sessionRepository.findOne.mockResolvedValue(session);
+    photoRepository.find.mockResolvedValue([
+      { id: 1, storagePath: 'a.jpg', publicUrl: 'https://public.example/a.jpg', minimizedPublicUrl: 'https://public.example/a-min.jpg' },
+    ] as Photo[]);
+    eventsService.getPublicEventStatus.mockReturnValue('finished');
+
+    await expect(service.getSessionPreview(session.sessionToken)).resolves.toEqual({ photos: [] });
+  });
+
+  it('should query a bounded visible session page in stable newest-first order without using the legacy gallery cache', async () => {
+    const event = {
+      id: 12,
+      token: '6f01177a-d7ef-4342-a6e1-618da5230a06',
+      honoreesNames: 'Alex y Sam',
+      albumPhrase: 'Nuestro album',
+      contractId: 99,
+    };
+    const lastCreatedAt = '2026-12-07T12:00:00.123456Z';
+    const sessions = [
+      {
+        id: 31,
+        sessionToken: '9abfe43e-30d9-4614-a0b2-c4ef6ed3a76f',
+        createdAt: new Date(lastCreatedAt),
+        photoCount: 1,
+      },
+      {
+        id: 30,
+        sessionToken: '8abfe43e-30d9-4614-a0b2-c4ef6ed3a76f',
+        createdAt: new Date(lastCreatedAt),
+        photoCount: 1,
+      },
+    ] as Session[];
+    const galleryQuery = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getRawAndEntities: jest.fn().mockResolvedValue({
+        entities: sessions,
+        raw: [
+          { cursor_created_at: lastCreatedAt },
+          { cursor_created_at: lastCreatedAt },
+        ],
+      }),
+    };
+    const photoQuery = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([
+        {
+          id: 2,
+          sessionId: 31,
+          storagePath: 'a.gif',
+          publicUrl: 'https://public.example/a.gif',
+        },
+        {
+          id: 3,
+          sessionId: 31,
+          storagePath: 'b.jpg',
+          publicUrl: 'https://public.example/b.jpg',
+          minimizedPublicUrl: 'https://public.example/b-min.jpg',
+        },
+        {
+          id: 4,
+          sessionId: 30,
+          storagePath: 'c.jpg',
+          publicUrl: 'https://public.example/c.jpg',
+          minimizedPublicUrl: null,
+        },
+      ] as Photo[]),
+    };
+    eventsService.findOneByToken.mockResolvedValue(event);
+    eventsService.findEventBooking.mockResolvedValue(null);
+    eventsService.getPublicEventStatus.mockReturnValue('finished');
+    sessionRepository.createQueryBuilder = jest.fn().mockReturnValue(galleryQuery);
+    photoRepository.createQueryBuilder.mockReturnValue(photoQuery);
+
+    const result = await service.getGalleryPage(event.token, 2);
+
+    expect(result.sessions).toEqual([
+      {
+        sessionToken: sessions[0].sessionToken,
+        coverPhoto: 'https://public.example/b-min.jpg',
+        photoCount: 1,
+      },
+      {
+        sessionToken: sessions[1].sessionToken,
+        coverPhoto: 'https://public.example/c.jpg',
+        photoCount: 1,
+      },
+    ]);
+    expect(result.hasMore).toBe(false);
+    expect(result.nextCursor).toBeNull();
+    expect(galleryQuery.take).toHaveBeenCalledWith(3);
+    expect(galleryQuery.orderBy).toHaveBeenCalledWith('session.createdAt', 'DESC');
+    expect(galleryQuery.addOrderBy).toHaveBeenCalledWith('session.id', 'DESC');
+    expect(galleryQuery.where.mock.calls[0][0]).toContain('session.eventId = :eventId');
+    expect(galleryQuery.andWhere.mock.calls[0][0]).toContain('session.photoCount > 0 OR EXISTS');
+    expect(galleryQuery.andWhere.mock.calls[0][0]).toContain('gallery_photo.deleted_at IS NULL');
+    expect(photoQuery.getMany).toHaveBeenCalledTimes(1);
+    expect(cache.getGallery).not.toHaveBeenCalled();
+    expect(cache.setGallery).not.toHaveBeenCalled();
+    expect(service['sessionVideos'].listBySessionIds).not.toHaveBeenCalled();
+  });
+
+  it('should preserve exact timestamp precision and the id tie-breaker in the next page cursor', async () => {
+    const event = { id: 12, token: '6f01177a-d7ef-4342-a6e1-618da5230a06' };
+    const preciseTimestamp = '2026-12-07T12:00:00.123456Z';
+    const pageQuery = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getRawAndEntities: jest.fn().mockResolvedValue({
+        entities: [
+          { id: 31, sessionToken: '9abfe43e-30d9-4614-a0b2-c4ef6ed3a76f', createdAt: new Date(preciseTimestamp), photoCount: 1 },
+          { id: 30, sessionToken: '8abfe43e-30d9-4614-a0b2-c4ef6ed3a76f', createdAt: new Date(preciseTimestamp), photoCount: 1 },
+        ],
+        raw: [{ cursor_created_at: preciseTimestamp }, { cursor_created_at: preciseTimestamp }],
+      }),
+    };
+    eventsService.findOneByToken.mockResolvedValue(event);
+    eventsService.findEventBooking.mockResolvedValue(null);
+    eventsService.getPublicEventStatus.mockReturnValue(undefined);
+    sessionRepository.createQueryBuilder = jest.fn().mockReturnValue(pageQuery);
+    photoRepository.createQueryBuilder.mockReturnValue({
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    });
+
+    const inputCursor = encodeSessionGalleryCursor(preciseTimestamp, 32);
+    const result = await service.getGalleryPage(event.token, 1, inputCursor);
+
+    expect(result.hasMore).toBe(true);
+    expect(result.nextCursor).toBe(encodeSessionGalleryCursor(preciseTimestamp, 31));
+    expect(result.sessions).toHaveLength(1);
+    expect(pageQuery.andWhere).toHaveBeenCalledWith(
+      '(session.createdAt < :cursorCreatedAt OR (session.createdAt = :cursorCreatedAt AND session.id < :cursorId))',
+      { cursorCreatedAt: preciseTimestamp, cursorId: 32 },
+    );
+  });
+
+  it('should reject an explicitly empty gallery cursor instead of restarting the first page', async () => {
+    eventsService.findOneByToken.mockResolvedValue({ id: 12, token: '6f01177a-d7ef-4342-a6e1-618da5230a06' });
+
+    await expect(service.getGalleryPage('6f01177a-d7ef-4342-a6e1-618da5230a06', 16, ''))
+      .rejects.toThrow(BadRequestException);
   });
 
   it('should prefer the minimized URL for the gallery cover photo', async () => {
