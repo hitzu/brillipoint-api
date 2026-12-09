@@ -30,6 +30,7 @@ import { BOOKING_PURPOSE } from '../bookings/constants/booking_purpose.enum';
 import { PhotoFactory } from '../../test/factories/photos/photo.factory';
 import { Photo } from '../photos/entities/photo.entity';
 import { GALLERY_STATUS } from './constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from './constants/gallery_visibility.enum';
 
 describe('EventsService', () => {
   let service: EventsService;
@@ -1075,6 +1076,120 @@ describe('EventsService', () => {
 
       // Assert
       expect(reloaded.galleryStatus).toBe(GALLERY_STATUS.AUTO);
+    });
+  });
+
+  describe('update galleryVisibility', () => {
+    it('should persist the public gallery visibility', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+
+      // Act
+      await service.update(event.id, { galleryVisibility: GALLERY_VISIBILITY.PUBLIC });
+
+      // Assert
+      const reloaded = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: event.id,
+      });
+      expect(reloaded.galleryVisibility).toBe(GALLERY_VISIBILITY.PUBLIC);
+    });
+
+    it('should return the gallery visibility in the update response', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+
+      // Act
+      const result = await service.update(event.id, {
+        galleryVisibility: GALLERY_VISIBILITY.PUBLIC,
+      });
+
+      // Assert
+      expect(result.galleryVisibility).toBe(GALLERY_VISIBILITY.PUBLIC);
+    });
+
+    it('should default a new event gallery visibility to private', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+
+      // Act
+      const reloaded = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: event.id,
+      });
+
+      // Assert
+      expect(reloaded.galleryVisibility).toBe(GALLERY_VISIBILITY.PRIVATE);
+    });
+
+    it('should not change the gallery visibility when another field is updated', async () => {
+      // Arrange
+      const event = await eventFactory.create({
+        galleryVisibility: GALLERY_VISIBILITY.PUBLIC,
+      });
+
+      // Act
+      const result = await service.update(event.id, { venueName: 'Expo Centro' });
+
+      // Assert
+      expect(result.galleryVisibility).toBe(GALLERY_VISIBILITY.PUBLIC);
+    });
+
+    it('should reject a null gallery visibility instead of failing on the NOT NULL column', async () => {
+      // Arrange
+      const dto = plainToInstance(UpdateEventDto, { galleryVisibility: null });
+
+      // Act
+      const errors = await validate(dto);
+
+      // Assert
+      expect(errors.map((error) => error.property)).toContain('galleryVisibility');
+    });
+
+    it('should accept an update that does not mention the gallery visibility', async () => {
+      // Arrange
+      const dto = plainToInstance(UpdateEventDto, { venueName: 'Expo Centro' });
+
+      // Act
+      const errors = await validate(dto);
+
+      // Assert
+      expect(errors.map((error) => error.property)).not.toContain('galleryVisibility');
+    });
+
+    it('should reject an unknown gallery visibility', async () => {
+      // Arrange
+      const dto = plainToInstance(UpdateEventDto, { galleryVisibility: 'hidden' });
+
+      // Act
+      const errors = await validate(dto);
+
+      // Assert
+      expect(errors.map((error) => error.property)).toContain('galleryVisibility');
+    });
+  });
+
+  describe('getByIdV2 gallery visibility', () => {
+    it('should expose the gallery visibility to the admin read by id', async () => {
+      // Arrange
+      const event = await eventFactory.create({
+        galleryVisibility: GALLERY_VISIBILITY.PUBLIC,
+      });
+
+      // Act
+      const result = await service.getByIdV2(event.id);
+
+      // Assert
+      expect(result.galleryVisibility).toBe(GALLERY_VISIBILITY.PUBLIC);
+    });
+
+    it('should report private for an event that was never configured', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+
+      // Act
+      const result = await service.getByIdV2(event.id);
+
+      // Assert
+      expect(result.galleryVisibility).toBe(GALLERY_VISIBILITY.PRIVATE);
     });
   });
 

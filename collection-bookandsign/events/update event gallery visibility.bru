@@ -1,0 +1,48 @@
+meta {
+  name: update event gallery visibility
+  type: http
+  seq: 10
+}
+
+patch {
+  url: {{base_url}}/events/{{event_id}}
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "galleryVisibility": "public"
+  }
+}
+
+vars:pre-request {
+  event_id: 1
+}
+
+script:post-response {
+  if (res.body?.galleryVisibility !== 'public') {
+    throw new Error('Expected the update response to echo galleryVisibility "public"');
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  Who the event gallery is meant for: "private" (default) or "public".
+
+  With "public" (guests do not know each other: expos, markets),
+  /mis-fotos does not offer any access to the event gallery. The gallery
+  endpoints and /fiesta behave the same in both modes. It is independent of
+  `galleryStatus` (expiration). An unknown value is rejected with 400.
+
+  Read it back with GET /v2/events/id/:id (admin) or, for /mis-fotos,
+  `event.galleryVisibility` in GET /sessions/:sessionToken.
+}

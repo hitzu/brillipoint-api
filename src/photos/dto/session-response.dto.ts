@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { GALLERY_VISIBILITY } from '../../events/constants/gallery_visibility.enum';
 import { SessionVideoItemDto } from './session-video.dto';
 
 // ── Existing DTOs (legacy endpoints) ─────────────────────────────────────────
@@ -85,6 +86,13 @@ export class SessionEventDto {
 
   @ApiPropertyOptional({ enum: ['finished', 'active'] })
   status?: 'finished' | 'active';
+
+  @ApiPropertyOptional({
+    enum: GALLERY_VISIBILITY,
+    description:
+      "Always present on GET /sessions/:sessionToken; absent in the paged gallery responses, which do not change. 'public' means guests do not know each other: /mis-fotos must not offer any access to the event gallery. A missing value means 'private'.",
+  })
+  galleryVisibility?: GALLERY_VISIBILITY;
 }
 
 export class SessionPhotoItemDto {

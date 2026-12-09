@@ -13,6 +13,7 @@ import { ServiceTypeDto } from './service-types/service-types.dto';
 import type { JsonValue } from './json-value';
 import type { ThemeOverrides } from '../theme/theme.types';
 import { GALLERY_STATUS } from '../constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from '../constants/gallery_visibility.enum';
 
 export class EventResponseDto {
   @Expose()
@@ -159,6 +160,16 @@ export class EventResponseDto {
   @IsEnum(GALLERY_STATUS)
   @IsOptional()
   galleryStatus?: GALLERY_STATUS;
+
+  @Expose()
+  @ApiPropertyOptional({
+    enum: GALLERY_VISIBILITY,
+    description:
+      "Who the gallery is meant for ('private' | 'public'). Not a secret: it also reaches /mis-fotos.",
+  })
+  @IsEnum(GALLERY_VISIBILITY)
+  @IsOptional()
+  galleryVisibility?: GALLERY_VISIBILITY;
 
   @Expose()
   @ApiProperty()

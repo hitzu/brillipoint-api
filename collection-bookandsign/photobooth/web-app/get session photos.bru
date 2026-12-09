@@ -23,9 +23,20 @@ script:post-response {
   if (missingMinimizedUrl) {
     throw new Error('Expected every returned photo to include minimizedUrl');
   }
+
+  if (!['private', 'public'].includes(res.body?.event?.galleryVisibility)) {
+    throw new Error('Expected event.galleryVisibility to be "private" or "public"');
+  }
 }
 
 settings {
   encodeUrl: true
   timeout: 0
+}
+
+docs {
+  `event.galleryVisibility` is "public" when staff configured the event for
+  guests who do not know each other; /mis-fotos then hides every access to
+  the event gallery. `event.eventToken` stays in the response (the event
+  theme loads with it).
 }

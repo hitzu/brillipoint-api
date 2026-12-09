@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 
 import { GALLERY_STATUS } from '../constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from '../constants/gallery_visibility.enum';
 import { BaseTimeEntity } from '../../common/entities/base-time.entity';
 import { UseDto } from '../../common/dto/use-dto.decorator';
 import { Contract } from '../../contracts/entities/contract.entity';
@@ -100,6 +101,18 @@ export class Event extends BaseTimeEntity {
     default: GALLERY_STATUS.AUTO,
   })
   galleryStatus!: GALLERY_STATUS;
+
+  /**
+   * Who the gallery is meant for (see `GALLERY_VISIBILITY`). `public` only
+   * hides the gallery entry points in `/mis-fotos`; it is independent of
+   * `galleryStatus`, so an event can be `demo` and `public` at once.
+   */
+  @Column('enum', {
+    name: 'gallery_visibility',
+    enum: GALLERY_VISIBILITY,
+    default: GALLERY_VISIBILITY.PRIVATE,
+  })
+  galleryVisibility!: GALLERY_VISIBILITY;
 
   @ManyToOne(() => EventType, (eventType) => eventType.events)
   @JoinColumn({ name: 'event_type_id' })

@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 
 import { formatDateTimeInTimeZone } from '../common/utils/format-datetime-in-time-zone';
 import { GALLERY_STATUS } from '../events/constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from '../events/constants/gallery_visibility.enum';
 import { EventsService } from '../events/events.service';
 import { PhotoStatus } from './enums';
 import { Photo } from './entities/photo.entity';
@@ -503,6 +504,7 @@ describe('SessionsService', () => {
         date: 'cached',
         albumPhase: session.event!.albumPhrase!,
         status: 'finished' as const,
+        galleryVisibility: GALLERY_VISIBILITY.PRIVATE,
         eventTheme: null,
       },
     };

@@ -14,6 +14,7 @@ import { Repository } from 'typeorm';
 
 import { formatDateTimeInTimeZone } from '../common/utils/format-datetime-in-time-zone';
 import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
+import { GALLERY_VISIBILITY } from '../events/constants/gallery_visibility.enum';
 import { EventsService } from '../events/events.service';
 import { Event } from '../events/entities/event.entity';
 import { Photo } from './entities/photo.entity';
@@ -341,11 +342,14 @@ export class SessionsService {
       session.event ?? null,
     );
 
+    const galleryVisibility = session.event?.galleryVisibility ?? GALLERY_VISIBILITY.PRIVATE;
+
     const cached = useLegacyCache ? this.cache.getSession(sessionToken) : undefined;
     if (
       cached &&
       cached.photos.every((photo) => this.hasUsableSessionPhotoItem(photo)) &&
-      cached.event.status === eventStatus
+      cached.event.status === eventStatus &&
+      cached.event.galleryVisibility === galleryVisibility
     ) {
       return cached;
     }
@@ -379,6 +383,7 @@ export class SessionsService {
             : '',
         albumPhase: session.event?.albumPhrase ?? '',
         status: eventStatus,
+        galleryVisibility,
       },
     };
 

@@ -12,6 +12,7 @@ import {
 import { EventThemeDto } from '../event-theme/event-theme.dto';
 import type { ThemeOverrides } from '../../theme/theme.types';
 import { GALLERY_STATUS } from '../../constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from '../../constants/gallery_visibility.enum';
 
 export class EventV2ResponseDto {
   @Expose()
@@ -144,6 +145,16 @@ export class EventV2ResponseDto {
   @IsEnum(GALLERY_STATUS)
   @IsOptional()
   galleryStatus?: GALLERY_STATUS;
+
+  @Expose()
+  @ApiPropertyOptional({
+    enum: GALLERY_VISIBILITY,
+    description:
+      "Who the gallery is meant for ('private' | 'public'). Not a secret, so it is present on every v2 read; the event settings form loads it from GET /v2/events/id/:id.",
+  })
+  @IsEnum(GALLERY_VISIBILITY)
+  @IsOptional()
+  galleryVisibility?: GALLERY_VISIBILITY;
 
   @Expose()
   @ApiPropertyOptional({

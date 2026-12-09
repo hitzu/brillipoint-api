@@ -9,12 +9,14 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  ValidateIf,
   Max,
   Min,
 } from 'class-validator';
 import type { JsonValue } from './json-value';
 import type { ThemeOverrides } from '../theme/theme.types';
 import { GALLERY_STATUS } from '../constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from '../constants/gallery_visibility.enum';
 import { IsThemeOverrides } from '../theme/validate-theme-overrides';
 
 export class UpdateEventDto {
@@ -153,6 +155,17 @@ export class UpdateEventDto {
   @IsEnum(GALLERY_STATUS)
   @IsOptional()
   galleryStatus?: GALLERY_STATUS;
+
+  @ApiPropertyOptional({
+    enum: GALLERY_VISIBILITY,
+    description:
+      "Who the gallery is meant for. 'private' (default) lets guests open the event gallery from /mis-fotos; 'public' hides those entry points (guests do not know each other). The gallery endpoints do not change.",
+  })
+  // Not `@IsOptional()`: it also lets `null` through, which would hit the
+  // NOT NULL column. Only an absent key skips validation.
+  @ValidateIf((dto: UpdateEventDto) => dto.galleryVisibility !== undefined)
+  @IsEnum(GALLERY_VISIBILITY)
+  galleryVisibility?: GALLERY_VISIBILITY;
 
   /** @deprecated Use booking (v2 events) instead. Removed in phase 2. */
   @ApiPropertyOptional({
