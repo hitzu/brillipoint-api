@@ -6,7 +6,7 @@ import type { PrepProfileAssetsMode } from './prep-profile-public.query.dto';
 export class PrepProfileStaffQueryDto {
   /** Same meaning as in the public query; staff normally asks for `signed`. */
   @IsOptional()
-  @IsIn(['none', 'public', 'signed'])
+  @IsIn(['none', 'signed'])
   assets?: PrepProfileAssetsMode;
 
   /** Signed URL TTL in seconds (only used when assets=signed). */

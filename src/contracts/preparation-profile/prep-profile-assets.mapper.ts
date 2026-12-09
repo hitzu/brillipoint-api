@@ -22,24 +22,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function mapAnyNestedAssetsToUrls(input: {
   value: unknown;
-  mode: PrepProfileAssetsMode;
-  getPublicUrl: (path: string) => string;
   getSignedUrl: (path: string) => Promise<string>;
   signedTasks: Array<Promise<void>>;
 }): unknown {
-  const { value, mode, getPublicUrl, getSignedUrl, signedTasks } = input;
+  const { value, getSignedUrl, signedTasks } = input;
 
   if (isAssetLike(value)) {
     const next: AssetLike = { ...value };
-    if (mode === 'public') {
-      next.url = getPublicUrl(next.path);
-    } else {
-      signedTasks.push(
-        getSignedUrl(next.path).then((url) => {
-          next.url = url;
-        }),
-      );
-    }
+    signedTasks.push(
+      getSignedUrl(next.path).then((url) => {
+        next.url = url;
+      }),
+    );
     return next;
   }
 
@@ -47,8 +41,6 @@ function mapAnyNestedAssetsToUrls(input: {
     return value.map((v) =>
       mapAnyNestedAssetsToUrls({
         value: v,
-        mode,
-        getPublicUrl,
         getSignedUrl,
         signedTasks,
       }),
@@ -60,8 +52,6 @@ function mapAnyNestedAssetsToUrls(input: {
     for (const [k, v] of Object.entries(next)) {
       next[k] = mapAnyNestedAssetsToUrls({
         value: v,
-        mode,
-        getPublicUrl,
         getSignedUrl,
         signedTasks,
       });
@@ -75,7 +65,6 @@ function mapAnyNestedAssetsToUrls(input: {
 export async function mapPrepProfileAnswersAssetsToUrls(input: {
   answers: Record<string, unknown>;
   mode: PrepProfileAssetsMode;
-  getPublicUrl: (path: string) => string;
   getSignedUrl: (path: string) => Promise<string>;
 }): Promise<Record<string, unknown>> {
   if (input.mode === 'none') {
@@ -101,8 +90,6 @@ export async function mapPrepProfileAnswersAssetsToUrls(input: {
       }
       mapped[questionId] = mapAnyNestedAssetsToUrls({
         value,
-        mode: input.mode,
-        getPublicUrl: input.getPublicUrl,
         getSignedUrl: input.getSignedUrl,
         signedTasks,
       });
@@ -115,8 +102,6 @@ export async function mapPrepProfileAnswersAssetsToUrls(input: {
       }
       mapped[questionId] = mapAnyNestedAssetsToUrls({
         value,
-        mode: input.mode,
-        getPublicUrl: input.getPublicUrl,
         getSignedUrl: input.getSignedUrl,
         signedTasks,
       });
@@ -126,8 +111,6 @@ export async function mapPrepProfileAnswersAssetsToUrls(input: {
     if (question.type === 'object') {
       mapped[questionId] = mapAnyNestedAssetsToUrls({
         value,
-        mode: input.mode,
-        getPublicUrl: input.getPublicUrl,
         getSignedUrl: input.getSignedUrl,
         signedTasks,
       });

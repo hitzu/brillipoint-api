@@ -45,15 +45,15 @@ export class PrepProfileUploadsService {
     private readonly storageService: StoragePort,
   ) {}
 
-  getPublicUrl(path: string): string {
-    return this.storageService.getPublicUrl(path);
-  }
-
+  /** Preparation files are personal: they live in the private bucket only. */
   async createSignedReadUrl(input: {
     path: string;
     expiresIn: number;
   }): Promise<string> {
-    return this.storageService.createSignedReadUrl(input);
+    return this.storageService.createSignedReadUrl({
+      ...input,
+      bucket: this.storageService.privateBucket,
+    });
   }
 
   async createSignedUploadUrl(input: {
@@ -122,18 +122,18 @@ export class PrepProfileUploadsService {
     const name = this.storageService.sanitizeFileName(input.fileName);
     const path = `${contract.id}/${input.questionId}/${randomUUID()}_${name}`;
 
+    const bucket = this.storageService.privateBucket;
     const { signedUrl, token } =
-      await this.storageService.createSignedUploadUrl(path);
+      await this.storageService.createSignedUploadUrl(path, bucket);
 
     return plainToInstance(
       PrepProfileUploadUrlDto,
       {
         contractId: contract.id,
-        bucket: this.storageService.bucket,
+        bucket,
         path,
         signedUrl,
         token,
-        publicUrl: this.getPublicUrl(path),
       },
       { excludeExtraneousValues: true },
     );

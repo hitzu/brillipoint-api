@@ -43,6 +43,7 @@ describe('PrepProfileUploadsService', () => {
   };
 
   const bucket = 'prep-profile-bucket';
+  const privateBucket = 'prep-profile-private';
   const baseUrl = 'https://project.supabase.co/';
 
   beforeEach(() => {
@@ -65,6 +66,9 @@ describe('PrepProfileUploadsService', () => {
         }
         if (key === 'SUPABASE_STORAGE_BUCKET') {
           return bucket;
+        }
+        if (key === 'MEDIA_STORAGE_PRIVATE_BUCKET') {
+          return privateBucket;
         }
         if (key === 'SUPABASE_SERVICE_ROLE_KEY') {
           return 'service-role-key';
@@ -97,33 +101,6 @@ describe('PrepProfileUploadsService', () => {
     jest.clearAllMocks();
   });
 
-  describe('getPublicUrl', () => {
-    it('builds a public URL using SUPABASE_URL and bucket', () => {
-      const url = service.getPublicUrl('contracts/1/file.png');
-      expect(url).toBe(
-        'https://project.supabase.co/storage/v1/object/public/prep-profile-bucket/contracts/1/file.png',
-      );
-    });
-
-    it('throws InternalServerErrorException when SUPABASE_URL is missing', () => {
-      (configService.get as jest.Mock).mockImplementation((key: string) => {
-        if (key === 'SUPABASE_STORAGE_BUCKET') {
-          return bucket;
-        }
-        if (key === 'SUPABASE_SERVICE_ROLE_KEY') {
-          return 'service-role-key';
-        }
-        return undefined;
-      });
-
-      expect(() => service.getPublicUrl('some/path.png')).toThrow(
-        new InternalServerErrorException(
-          EXCEPTION_RESPONSE.SUPABASE_STORAGE_NOT_CONFIGURED,
-        ),
-      );
-    });
-  });
-
   describe('createSignedReadUrl', () => {
     it('creates a signed read URL', async () => {
       storageCreateSignedUrl.mockResolvedValue({
@@ -138,7 +115,7 @@ describe('PrepProfileUploadsService', () => {
         }),
       ).resolves.toBe('https://signed-read-url');
 
-      expect(storageFrom).toHaveBeenCalledWith(bucket);
+      expect(storageFrom).toHaveBeenCalledWith(privateBucket);
       expect(storageCreateSignedUrl).toHaveBeenCalledWith(
         'contracts/1/photo.png',
         60,
@@ -158,7 +135,7 @@ describe('PrepProfileUploadsService', () => {
         }),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      expect(storageFrom).toHaveBeenCalledWith(bucket);
+      expect(storageFrom).toHaveBeenCalledWith(privateBucket);
     });
 
     it('throws when Supabase returns no signedUrl', async () => {
@@ -174,7 +151,7 @@ describe('PrepProfileUploadsService', () => {
         }),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      expect(storageFrom).toHaveBeenCalledWith(bucket);
+      expect(storageFrom).toHaveBeenCalledWith(privateBucket);
     });
   });
 
@@ -280,23 +257,21 @@ describe('PrepProfileUploadsService', () => {
       });
 
       expect(assertPrepProfileQuestionId).toHaveBeenCalledWith('dress');
-      expect(storageFrom).toHaveBeenCalledWith(bucket);
+      expect(storageFrom).toHaveBeenCalledWith(privateBucket);
 
       const expectedSanitized = '.._evil_.._path_.png';
       const expectedPath = `42/dress/uuid-123_${expectedSanitized}`;
 
       expect(storageCreateSignedUploadUrl).toHaveBeenCalledWith(expectedPath);
 
+      expect(dto).not.toHaveProperty('publicUrl');
       expect(dto).toEqual(
         expect.objectContaining({
           contractId: 42,
-          bucket,
+          bucket: privateBucket,
           path: expectedPath,
           signedUrl: 'https://signed-upload-url',
           token: 'upload-token',
-          publicUrl:
-            'https://project.supabase.co/storage/v1/object/public/prep-profile-bucket/' +
-            expectedPath,
         }),
       );
     });
@@ -326,12 +301,9 @@ describe('PrepProfileUploadsService', () => {
       expect(dto).toEqual(
         expect.objectContaining({
           contractId: 7,
-          bucket,
+          bucket: privateBucket,
           signedUrl: 'https://signed-upload-url',
           token: 'upload-token',
-          publicUrl: expect.stringContaining(
-            '/storage/v1/object/public/prep-profile-bucket/',
-          ),
         }),
       );
     });
@@ -360,7 +332,7 @@ describe('PrepProfileUploadsService', () => {
         }),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      expect(storageFrom).toHaveBeenCalledWith(bucket);
+      expect(storageFrom).toHaveBeenCalledWith(privateBucket);
     });
 
     it('throws when Supabase createSignedUploadUrl returns missing signedUrl/token', async () => {
@@ -387,7 +359,7 @@ describe('PrepProfileUploadsService', () => {
         }),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      expect(storageFrom).toHaveBeenCalledWith(bucket);
+      expect(storageFrom).toHaveBeenCalledWith(privateBucket);
     });
   });
 

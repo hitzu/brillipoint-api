@@ -23,8 +23,4 @@ export class PrepProfileUploadUrlDto {
   @IsOptional()
   @IsString()
   token?: string;
-
-  @Expose()
-  @IsString()
-  publicUrl!: string;
 }

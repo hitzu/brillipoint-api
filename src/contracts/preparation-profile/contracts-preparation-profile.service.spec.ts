@@ -19,7 +19,7 @@ describe('ContractsPreparationProfileService (public slot-based assets)', () => 
   let profileFactory: ContractPreparationProfileFactory;
   let uploadsService: Pick<
     PrepProfileUploadsService,
-    'getPublicUrl' | 'createSignedReadUrl'
+    'createSignedReadUrl'
   >;
 
   beforeEach(async () => {
@@ -37,7 +37,6 @@ describe('ContractsPreparationProfileService (public slot-based assets)', () => 
         {
           provide: PrepProfileUploadsService,
           useValue: {
-            getPublicUrl: jest.fn((path: string) => path),
             createSignedReadUrl: jest.fn(async (input: { path: string }) => input.path),
           },
         },
@@ -59,9 +58,9 @@ describe('ContractsPreparationProfileService (public slot-based assets)', () => 
   });
 
   describe('getByToken', () => {
-    it('should return a mapped DTO and map assets for assets=public', async () => {
+    it('should return a mapped DTO with signed asset urls by default', async () => {
       const contract = await contractFactory.create({
-        token: 'token-get-public',
+        token: 'token-get-default',
         clientPhone: '+52 (220) 175-2767',
       });
       await profileFactory.create({
@@ -73,9 +72,8 @@ describe('ContractsPreparationProfileService (public slot-based assets)', () => 
       });
 
       const res = await service.getByToken({
-        token: 'token-get-public',
+        token: 'token-get-default',
         phone: '2201752767',
-        assets: 'public',
       });
 
       expect(res.contractId).toBe(contract.id);
@@ -85,8 +83,10 @@ describe('ContractsPreparationProfileService (public slot-based assets)', () => 
         'c/1.png',
       );
 
-      expect(uploadsService.getPublicUrl).toHaveBeenCalledWith('c/1.png');
-      expect(uploadsService.createSignedReadUrl).not.toHaveBeenCalled();
+      expect(uploadsService.createSignedReadUrl).toHaveBeenCalledWith({
+        path: 'c/1.png',
+        expiresIn: 900,
+      });
     });
 
     it('should map assets for assets=signed', async () => {

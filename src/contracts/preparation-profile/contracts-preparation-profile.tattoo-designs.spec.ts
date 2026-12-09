@@ -54,7 +54,6 @@ describe('ContractsPreparationProfileService (Glitter bar tattoo designs)', () =
         {
           provide: PrepProfileUploadsService,
           useValue: {
-            getPublicUrl: jest.fn((path: string) => path),
             createSignedReadUrl: jest.fn((input: { path: string }) =>
               Promise.resolve(input.path),
             ),

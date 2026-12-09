@@ -272,7 +272,7 @@ export class ContractsPreparationProfileService {
     profile?: ContractPreparationProfile | null,
     options?: { assets?: PrepProfileAssetsMode; expiresIn?: number },
   ): Promise<PrepProfileDto> {
-    const assetsMode = options?.assets ?? 'public';
+    const assetsMode = options?.assets ?? 'signed';
     const expiresIn = options?.expiresIn ?? 900;
 
     const answers = profile?.answers ?? {};
@@ -282,7 +282,6 @@ export class ContractsPreparationProfileService {
         : await mapPrepProfileAnswersAssetsToUrls({
           answers,
           mode: assetsMode,
-          getPublicUrl: (path) => this.prepProfileUploadsService.getPublicUrl(path),
           getSignedUrl: (path) =>
             this.prepProfileUploadsService.createSignedReadUrl({
               path,

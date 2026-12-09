@@ -15,13 +15,11 @@ describe('ContractsPreparationProfileService (staff read)', () => {
   let contractFactory: ContractFactory;
   let profileFactory: ContractPreparationProfileFactory;
   let uploadsService: {
-    getPublicUrl: jest.Mock;
     createSignedReadUrl: jest.Mock;
   };
 
   beforeEach(async () => {
     uploadsService = {
-      getPublicUrl: jest.fn((path: string) => `public/${path}`),
       createSignedReadUrl: jest.fn((input: { path: string }) =>
         Promise.resolve(`signed/${input.path}`),
       ),

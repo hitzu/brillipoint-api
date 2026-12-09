@@ -27,14 +27,14 @@ script:post-response {
   bru.setVar('prep_contract_id', res.body.contractId);
   bru.setVar('prep_bucket', res.body.bucket);
   bru.setVar('prep_asset_path', res.body.path);
-  bru.setVar('prep_public_url', res.body.publicUrl);
   bru.setVar('prep_signed_url', res.body.signedUrl);
   bru.setVar('prep_signed_token', res.body.token);
 }
 
 docs {
-  Manual-only, excluded from run-bruno-e2e.sh: this returns a real Supabase
-  signed upload URL. Runnable on its own against a configured Supabase
+  Manual-only, excluded from run-bruno-e2e.sh: this returns a real signed
+  upload URL for the private bucket (the response has no publicUrl; files are
+  read back only through signed URLs from the get prep profile request). Runnable on its own against a configured Supabase
   bucket, but not safe to run unattended in CI.
 }
 

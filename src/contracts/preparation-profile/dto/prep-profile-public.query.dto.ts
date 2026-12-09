@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
 
-export type PrepProfileAssetsMode = 'none' | 'public' | 'signed';
+export type PrepProfileAssetsMode = 'none' | 'signed';
 
 export class PrepProfilePublicQueryDto {
   @IsString()
@@ -11,11 +11,10 @@ export class PrepProfilePublicQueryDto {
   /**
    * Controls how asset URLs are returned in `answers`.
    * - none: do not add urls
-   * - public: add public absolute urls
-   * - signed: add signed urls (short-lived) for each asset
+   * - signed (default): add signed urls (short-lived) for each asset
    */
   @IsOptional()
-  @IsIn(['none', 'public', 'signed'])
+  @IsIn(['none', 'signed'])
   assets?: PrepProfileAssetsMode;
 
   /**
