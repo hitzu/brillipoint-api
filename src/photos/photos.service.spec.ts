@@ -199,6 +199,50 @@ describe('PhotosService', () => {
       expect(secondPage.nextCursor).toBeNull();
     });
 
+    it('should not skip a photo taken in the same millisecond as the last photo of the page', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+      const olderPhoto = await photoFactory.create({ eventId: event.id });
+      const lastPhotoOfPage = await photoFactory.create({ eventId: event.id });
+      const newestPhoto = await photoFactory.create({ eventId: event.id });
+      // A JS Date only carries milliseconds, so the microseconds are set in SQL.
+      const setCreatedAt = (photoId: number, createdAt: string) =>
+        TestDataSource.query('UPDATE photos SET created_at = $1 WHERE id = $2', [
+          createdAt,
+          photoId,
+        ]);
+      await setCreatedAt(olderPhoto.id, '2026-06-01T12:00:00.123100Z');
+      await setCreatedAt(lastPhotoOfPage.id, '2026-06-01T12:00:00.123400Z');
+      await setCreatedAt(newestPhoto.id, '2026-06-01T12:00:00.123700Z');
+      const firstPage = await service.listByEventToken(event.token, { limit: 2 });
+
+      // Act
+      const secondPage = await service.listByEventToken(event.token, {
+        limit: 2,
+        cursor: firstPage.nextCursor ?? undefined,
+      });
+
+      // Assert
+      expect(secondPage.items.map((photo) => photo.id)).toEqual([olderPhoto.id]);
+    });
+
+    it('should keep accepting a millisecond cursor issued before the microsecond cursor', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+      const olderPhoto = await photoFactory.create({ eventId: event.id });
+      const legacyCursor = Buffer.from(
+        JSON.stringify({ createdAt: '2999-01-01T00:00:00.000Z', id: 1 }),
+      ).toString('base64url');
+
+      // Act
+      const result = await service.listByEventToken(event.token, {
+        cursor: legacyCursor,
+      });
+
+      // Assert
+      expect(result.items.map((photo) => photo.id)).toEqual([olderPhoto.id]);
+    });
+
     it('should throw when cursor is invalid', async () => {
       const event = await eventFactory.create();
 

@@ -56,6 +56,11 @@ export class PhotosService {
       .where('photo.eventId = :eventId', { eventId: event.id })
       .orderBy('photo.createdAt', 'DESC')
       .addOrderBy('photo.id', 'DESC')
+      // created_at keeps microseconds; a JS Date would cut them to milliseconds.
+      .addSelect(
+        `to_char(photo.createdAt AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        'cursor_created_at',
+      )
       .take(limit + 1);
     if (cursor) {
       queryBuilder.andWhere(
@@ -72,16 +77,17 @@ export class PhotosService {
         }),
       );
     }
-    const photos = await queryBuilder.getMany();
+    const { entities: photos, raw } = await queryBuilder.getRawAndEntities();
     const hasMore = photos.length > limit;
     const pageItems = hasMore ? photos.slice(0, limit) : photos;
     const items = plainToInstance(PhotoResponseDto, pageItems, {
       excludeExtraneousValues: true,
     });
     const lastItem = pageItems[pageItems.length - 1];
-    const nextCursor = hasMore && lastItem
+    const lastCreatedAt: unknown = raw[pageItems.length - 1]?.cursor_created_at;
+    const nextCursor = hasMore && lastItem && typeof lastCreatedAt === 'string'
       ? this.encodeCursor({
-        createdAt: lastItem.createdAt.toISOString(),
+        createdAt: lastCreatedAt,
         id: lastItem.id,
       })
       : null;
@@ -99,20 +105,20 @@ export class PhotosService {
     try {
       const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
       const parsed = JSON.parse(decoded) as Partial<PhotoCursor>;
+      // Microseconds since the cursor keeps them; milliseconds for cursors issued before.
       if (
-        !parsed.createdAt
-        || typeof parsed.createdAt !== 'string'
+        typeof parsed.createdAt !== 'string'
+        || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.(\d{3}|\d{6})Z$/.test(parsed.createdAt)
         || typeof parsed.id !== 'number'
         || !Number.isInteger(parsed.id)
       ) {
         throw new Error('Invalid cursor payload');
       }
-      const createdAt = new Date(parsed.createdAt);
-      if (Number.isNaN(createdAt.getTime())) {
+      if (Number.isNaN(new Date(parsed.createdAt).getTime())) {
         throw new Error('Invalid cursor date');
       }
       return {
-        createdAt: createdAt.toISOString(),
+        createdAt: parsed.createdAt,
         id: parsed.id,
       };
     } catch {
