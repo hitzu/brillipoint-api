@@ -490,4 +490,20 @@ describe('SlotsService', () => {
       expect(result).toEqual([]);
     });
   });
+
+  describe('SlotFactory defaults', () => {
+    it('should never repeat an (eventDate, period) pair, which the unique index rejects', async () => {
+      // Arrange
+      // More slots than (dates within 30 days) x (periods): a random pick is bound to repeat one.
+      const slotCount = 31 * Object.values(SLOT_PERIOD).length + 1;
+
+      // Act
+      for (let i = 0; i < slotCount; i += 1) {
+        await slotFactory.create();
+      }
+
+      // Assert
+      await expect(slotsRepository.count()).resolves.toBe(slotCount);
+    });
+  });
 });

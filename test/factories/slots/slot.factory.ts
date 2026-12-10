@@ -7,6 +7,10 @@ import { SLOT_PERIOD } from '../../../src/slots/types/slot-period.types';
 import { SLOT_STATUS } from '../../../src/slots/types/slot-status.types';
 import { UserFactory } from '../user/user.factory';
 
+// Each default slot falls on its own day: slots (event_date, period) is unique among
+// non-deleted rows, and a random date repeats sooner or later.
+let lastDaysAhead = 0;
+
 export class SlotFactory extends Factory<Slot> {
   protected entity = Slot;
   protected dataSource: DataSource;
@@ -17,12 +21,11 @@ export class SlotFactory extends Factory<Slot> {
   }
 
   protected attrs(): FactorizedAttrs<Slot> {
-    const date = faker.date.soon({ days: 30 });
-    const yyyy = date.getUTCFullYear();
-    const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(date.getUTCDate()).padStart(2, '0');
+    lastDaysAhead += 1;
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + lastDaysAhead);
     return {
-      eventDate: `${yyyy}-${mm}-${dd}`,
+      eventDate: date.toISOString().slice(0, 10),
       period: faker.helpers.arrayElement<SLOT_PERIOD>(
         Object.values(SLOT_PERIOD),
       ),
