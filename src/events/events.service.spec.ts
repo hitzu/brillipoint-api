@@ -974,24 +974,32 @@ describe('EventsService', () => {
 
     it('should not expose the gallery status on the v2 token read', async () => {
       // Arrange
-      const event = await eventFactory.create({ galleryStatus: GALLERY_STATUS.DEMO });
+      // Faker can generate names like this one: other fields may contain "demo".
+      const event = await eventFactory.create({
+        galleryStatus: GALLERY_STATUS.DEMO,
+        honoreesNames: 'Desdemona y Bennett',
+      });
 
       // Act
       const result = await service.getByTokenV2(event.token);
 
-      // Assert
-      expect(JSON.stringify(result)).not.toContain('demo');
+      // Assert: no field, under any key, holds the gallery status value.
+      expect(JSON.stringify(result)).not.toContain(JSON.stringify(GALLERY_STATUS.DEMO));
     });
 
     it('should not expose the gallery status on the v1 token read', async () => {
       // Arrange
-      const event = await eventFactory.create({ galleryStatus: GALLERY_STATUS.DEMO });
+      // Faker can generate names like this one: other fields may contain "demo".
+      const event = await eventFactory.create({
+        galleryStatus: GALLERY_STATUS.DEMO,
+        honoreesNames: 'Desdemona y Bennett',
+      });
 
       // Act
       const result = await service.getByToken(event.token);
 
-      // Assert
-      expect(JSON.stringify(result)).not.toContain('demo');
+      // Assert: no field, under any key, holds the gallery status value.
+      expect(JSON.stringify(result)).not.toContain(JSON.stringify(GALLERY_STATUS.DEMO));
     });
   });
 
