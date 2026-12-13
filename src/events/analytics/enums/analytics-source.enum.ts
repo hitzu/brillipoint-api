@@ -7,4 +7,5 @@ export enum AnalyticsSource {
   SESSION_TO_FIESTA = 'session_to_fiesta',
   PHOTOBOOTH = 'photobooth',
   ADMIN_PAGE = 'admin_page',
+  DIRECT = 'direct',
 }

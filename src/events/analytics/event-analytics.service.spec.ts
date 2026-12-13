@@ -370,6 +370,7 @@ describe('EventAnalyticsService', () => {
             session_to_fiesta: 1,
             photobooth: 0,
             admin_page: 0,
+            direct: 0,
             total: 3,
           },
           session_opened: {
@@ -381,10 +382,27 @@ describe('EventAnalyticsService', () => {
             session_to_fiesta: 0,
             photobooth: 0,
             admin_page: 0,
+            direct: 0,
             total: 1,
           },
         },
       });
+    });
+
+    it('should count openings that arrive without a source as direct', async () => {
+      const event = await eventFactory.create();
+
+      await analyticFactory.createForEvent(event.token, AnalyticsAction.SESSION_OPENED, {
+        source: AnalyticsSource.DIRECT,
+      });
+      await analyticFactory.createForEvent(event.token, AnalyticsAction.SESSION_OPENED, {
+        source: AnalyticsSource.DIRECT,
+      });
+
+      const result = await service.getSourceSummary(event.token);
+
+      expect(result.actions.session_opened.direct).toBe(2);
+      expect(result.actions.session_opened.total).toBe(2);
     });
   });
 

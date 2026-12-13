@@ -11,6 +11,7 @@ export enum AnalyticsAction {
   GALLERY_EMPTY_VIEW = 'gallery_empty_view',
   GALLERY_SESSION_CLICK = 'gallery_session_click',
   GALLERY_OPENED = 'gallery_opened',
+  GALLERY_CTA_CLICKED = 'gallery_cta_clicked',
   SESSION_VIEW = 'session_view',
   SESSION_OPENED = 'session_opened',
   PHOTO_VIEW = 'photo_view',
