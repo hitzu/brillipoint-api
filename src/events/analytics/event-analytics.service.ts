@@ -5,9 +5,15 @@ import { EventAnalytic } from '../entities/event-analytic.entity';
 import { TrackActionDto } from './dto/track-action.dto';
 import { TrackContractActionDto } from './dto/track-contract-action.dto';
 import { Contract } from '../../contracts/entities/contract.entity';
+import { Event } from '../entities/event.entity';
+import { Booking } from '../../bookings/entities/booking.entity';
+import { BOOKING_PURPOSE } from '../../bookings/constants/booking_purpose.enum';
 import { AnalyticsAction } from './enums/analytics-action.enum';
 import { AnalyticsSource } from './enums/analytics-source.enum';
-import { RESERVATION_ANALYTICS_SOURCE } from './enums/reservation-analytics-action.enum';
+import {
+  RESERVATION_ANALYTICS_SOURCE,
+  ReservationAnalyticsAction,
+} from './enums/reservation-analytics-action.enum';
 import { EXCEPTION_RESPONSE } from '../../config/errors/exception-response.config';
 
 type AnalyticsSummaryRow = {
@@ -38,6 +44,19 @@ const TRACKED_SOURCES = [
   AnalyticsSource.FIESTA_TO_SESSION,
   AnalyticsSource.DIRECT,
 ];
+
+// Mis fotos actions counted per opened session (M3).
+const SESSION_BEHAVIOR_ACTIONS = [
+  AnalyticsAction.DOWNLOAD,
+  AnalyticsAction.SESSION_SOCIAL_CLICKED,
+  AnalyticsAction.SESSION_WHATSAPP_CLICKED,
+  AnalyticsAction.SHARE_CONFIRM_EXECUTED,
+  AnalyticsAction.REWARD_PROMO_OPENED,
+];
+
+// Staff devices stopped reporting with bookandsign-front@19cd4e2 (#27, pushed 2026-11-23).
+// Rows captured before this instant may include staff visits.
+const STAFF_TRACKING_CUTOFF = '2026-11-24T00:00:00.000Z';
 
 @Injectable()
 export class EventAnalyticsService {
@@ -170,6 +189,157 @@ export class EventAnalyticsService {
     }
 
     return { eventToken, actions };
+  }
+
+  async getBehavior(eventToken: string) {
+    const event = await this.repo.manager.findOne(Event, {
+      where: { token: eventToken },
+      select: { id: true, contractId: true },
+    });
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    const [captureRows, sessionRows, actionRows, visitRows, booking] =
+      await Promise.all([
+        this.repo.manager.query<
+          {
+            action: string;
+            source: string | null;
+            surface: string | null;
+            count: string;
+            first_at: Date;
+            last_at: Date;
+          }[]
+        >(
+          `
+          SELECT action, source, surface, COUNT(*) AS count,
+                 MIN(created_at) AS first_at, MAX(created_at) AS last_at
+          FROM event_analytics
+          WHERE event_token = $1 OR contract_id = $2
+          GROUP BY action, source, surface
+          ORDER BY action, source NULLS FIRST, surface NULLS FIRST
+        `,
+          [eventToken, event.contractId],
+        ),
+        this.repo.manager.query<
+          { completed: string; opened: string; opened_total: string }[]
+        >(
+          `
+          WITH completed AS (
+            SELECT DISTINCT session_id FROM event_analytics
+            WHERE event_token = $1 AND action = $2 AND session_id IS NOT NULL
+          ), opened AS (
+            SELECT DISTINCT session_id FROM event_analytics
+            WHERE event_token = $1 AND action = $3 AND session_id IS NOT NULL
+          )
+          SELECT
+            (SELECT COUNT(*) FROM completed) AS completed,
+            (SELECT COUNT(*) FROM opened o JOIN completed c USING (session_id)) AS opened,
+            (SELECT COUNT(*) FROM opened) AS opened_total
+        `,
+          [
+            eventToken,
+            AnalyticsAction.PHOTOBOOTH_SESSION_COMPLETED,
+            AnalyticsAction.SESSION_OPENED,
+          ],
+        ),
+        this.repo.manager.query<
+          { action: string; total: string; sessions: string }[]
+        >(
+          `
+          WITH opened AS (
+            SELECT DISTINCT session_id FROM event_analytics
+            WHERE event_token = $1 AND action = $2 AND session_id IS NOT NULL
+          )
+          SELECT ea.action, COUNT(*) AS total, COUNT(DISTINCT ea.session_id) AS sessions
+          FROM event_analytics ea
+          JOIN opened o ON o.session_id = ea.session_id
+          WHERE ea.event_token = $1 AND ea.action = ANY($3)
+          GROUP BY ea.action
+        `,
+          [eventToken, AnalyticsAction.SESSION_OPENED, SESSION_BEHAVIOR_ACTIONS],
+        ),
+        this.repo.manager.query<{ day: string; visits: string }[]>(
+          `
+          SELECT to_char(created_at, 'YYYY-MM-DD') AS day,
+                 COUNT(DISTINCT session_id) + COUNT(*) FILTER (WHERE session_id IS NULL) AS visits
+          FROM event_analytics
+          WHERE contract_id = $1 AND action = $2
+          GROUP BY 1
+          ORDER BY 1
+        `,
+          [event.contractId, ReservationAnalyticsAction.VIEWED],
+        ),
+        this.repo.manager.findOne(Booking, {
+          where: {
+            contractId: event.contractId,
+            purpose: BOOKING_PURPOSE.EVENT,
+          },
+          select: { eventDate: true },
+        }),
+      ]);
+
+    const capture = captureRows.map((r) => ({
+      action: r.action,
+      source: r.source,
+      surface: r.surface,
+      count: parseInt(r.count, 10),
+      firstAt: r.first_at,
+      lastAt: r.last_at,
+    }));
+
+    // Actions the API knows but that never arrived are listed with 0 rows,
+    // which is how a value rejected upstream becomes visible.
+    const seen = new Set(capture.map((r) => r.action));
+    const missingActions = [
+      ...Object.values(AnalyticsAction),
+      ...Object.values(ReservationAnalyticsAction),
+    ].filter((action) => !seen.has(action));
+
+    const firstCapture = capture.reduce<Date | null>(
+      (min, r) => (min === null || r.firstAt < min ? r.firstAt : min),
+      null,
+    );
+
+    const completed = parseInt(sessionRows[0].completed, 10);
+    const openedOfCompleted = parseInt(sessionRows[0].opened, 10);
+    const openedTotal = parseInt(sessionRows[0].opened_total, 10);
+    const byAction = new Map(actionRows.map((r) => [r.action, r]));
+
+    return {
+      eventToken,
+      includesStaffVisits:
+        firstCapture !== null && firstCapture < new Date(STAFF_TRACKING_CUTOFF),
+      capture: { rows: capture, missingActions },
+      sessionsOpened: {
+        completed,
+        opened: openedOfCompleted,
+        // Opened sessions with no completed row: a capture-error signal.
+        openedWithoutCompleted: openedTotal - openedOfCompleted,
+        rate: completed ? openedOfCompleted / completed : null,
+      },
+      sessionActions: {
+        openedSessions: openedTotal,
+        actions: SESSION_BEHAVIOR_ACTIONS.map((action) => {
+          const row = byAction.get(action);
+          const sessions = row ? parseInt(row.sessions, 10) : 0;
+          return {
+            action,
+            total: row ? parseInt(row.total, 10) : 0,
+            sessions,
+            rate: openedTotal ? sessions / openedTotal : null,
+          };
+        }),
+      },
+      reservationVisits: {
+        eventDate: booking?.eventDate ?? null,
+        days: visitRows.map((r) => ({
+          day: r.day,
+          visits: parseInt(r.visits, 10),
+        })),
+      },
+    };
   }
 
   async getExpired(eventToken: string) {

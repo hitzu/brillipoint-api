@@ -46,6 +46,11 @@ export class EventAnalyticsController {
     return this.analyticsService.getSourceSummary(eventToken);
   }
 
+  @Get(':eventToken/behavior')
+  async behavior(@Param('eventToken') eventToken: string) {
+    return this.analyticsService.getBehavior(eventToken);
+  }
+
   @Get(':eventToken/expired')
   async expired(@Param('eventToken') eventToken: string) {
     return this.analyticsService.getExpired(eventToken);
