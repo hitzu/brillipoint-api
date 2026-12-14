@@ -125,6 +125,7 @@ describe('EventAnalyticsService (unit)', () => {
           session_to_fiesta: 1,
           photobooth: 0,
           admin_page: 0,
+          direct: 0,
           total: 3,
         },
         session_opened: {
@@ -136,6 +137,7 @@ describe('EventAnalyticsService (unit)', () => {
           session_to_fiesta: 0,
           photobooth: 0,
           admin_page: 0,
+          direct: 0,
           total: 3,
         },
       },
