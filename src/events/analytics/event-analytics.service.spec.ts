@@ -11,6 +11,8 @@ import { AnalyticsSource } from './enums/analytics-source.enum';
 import { ReservationAnalyticsAction } from './enums/reservation-analytics-action.enum';
 import { ContractFactory } from '../../../test/factories/contracts/contract.factory';
 import { NotFoundException } from '@nestjs/common';
+import { BookingFactory } from '../../../test/factories/bookings/booking.factory';
+import { BOOKING_PURPOSE } from '../../bookings/constants/booking_purpose.enum';
 
 describe('EventAnalyticsService', () => {
   let service: EventAnalyticsService;
@@ -543,6 +545,142 @@ describe('EventAnalyticsService', () => {
 
       // Assert
       expect(summary.totalActions).toBe(0);
+    });
+  });
+  describe('getBehavior', () => {
+    const asAction = (a: ReservationAnalyticsAction) => a as unknown as AnalyticsAction;
+
+    it('should throw NotFoundException for an unknown event token', async () => {
+      await expect(service.getBehavior(faker.string.uuid())).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should compute the share of completed sessions that were opened', async () => {
+      const event = await eventFactory.create();
+      const [a, b, c, stray] = [1, 2, 3, 4].map(() => faker.string.uuid());
+
+      for (const sessionId of [a, b, c]) {
+        await analyticFactory.createForEvent(
+          event.token,
+          AnalyticsAction.PHOTOBOOTH_SESSION_COMPLETED,
+          { sessionId, source: AnalyticsSource.PHOTOBOOTH },
+        );
+      }
+      for (const sessionId of [a, b, stray]) {
+        await analyticFactory.createForEvent(
+          event.token,
+          AnalyticsAction.SESSION_OPENED,
+          { sessionId, source: AnalyticsSource.DIRECT },
+        );
+      }
+
+      const result = await service.getBehavior(event.token);
+
+      expect(result.sessionsOpened).toEqual({
+        completed: 3,
+        opened: 2,
+        openedWithoutCompleted: 1,
+        rate: 2 / 3,
+      });
+    });
+
+    it('should count actions per opened session and ignore rows without a session', async () => {
+      const event = await eventFactory.create();
+      const opened = faker.string.uuid();
+      const notOpened = faker.string.uuid();
+
+      await analyticFactory.createForEvent(event.token, AnalyticsAction.SESSION_OPENED, {
+        sessionId: opened,
+        source: AnalyticsSource.DIRECT,
+      });
+      for (let i = 0; i < 2; i++) {
+        await analyticFactory.createForEvent(event.token, AnalyticsAction.DOWNLOAD, {
+          sessionId: opened,
+        });
+      }
+      await analyticFactory.createForEvent(event.token, AnalyticsAction.DOWNLOAD, {
+        sessionId: notOpened,
+      });
+      await analyticFactory.createForEvent(
+        event.token,
+        AnalyticsAction.SHARE_CONFIRM_EXECUTED,
+        { sessionId: null },
+      );
+
+      const { sessionActions } = await service.getBehavior(event.token);
+      const byAction = Object.fromEntries(
+        sessionActions.actions.map((a) => [a.action, a]),
+      );
+
+      expect(sessionActions.openedSessions).toBe(1);
+      expect(byAction[AnalyticsAction.DOWNLOAD]).toEqual({
+        action: AnalyticsAction.DOWNLOAD,
+        total: 2,
+        sessions: 1,
+        rate: 1,
+      });
+      expect(byAction[AnalyticsAction.SHARE_CONFIRM_EXECUTED].total).toBe(0);
+    });
+
+    it('should count reservation visits per day by distinct session and return the event date', async () => {
+      const event = await eventFactory.create();
+      await new BookingFactory(TestDataSource).create({
+        contractId: event.contractId,
+        purpose: BOOKING_PURPOSE.EVENT,
+        eventDate: '2027-01-15',
+      });
+      const [first, second] = [faker.string.uuid(), faker.string.uuid()];
+
+      for (const sessionId of [first, first, second]) {
+        await analyticFactory.createForEvent(
+          event.token,
+          asAction(ReservationAnalyticsAction.VIEWED),
+          { eventToken: null, contractId: event.contractId, sessionId },
+        );
+      }
+
+      const { reservationVisits } = await service.getBehavior(event.token);
+
+      expect(reservationVisits.eventDate).toBe('2027-01-15');
+      expect(reservationVisits.days).toHaveLength(1);
+      expect(reservationVisits.days[0].visits).toBe(2);
+    });
+
+    it('should report capture rows by action, source and surface and list actions with no rows', async () => {
+      const event = await eventFactory.create();
+
+      await analyticFactory.createForEvent(event.token, AnalyticsAction.GALLERY_OPENED, {
+        source: AnalyticsSource.QR_FIESTA,
+        surface: 'gallery_overview',
+      });
+
+      const { capture, includesStaffVisits } = await service.getBehavior(event.token);
+
+      expect(capture.rows).toEqual([
+        expect.objectContaining({
+          action: AnalyticsAction.GALLERY_OPENED,
+          source: AnalyticsSource.QR_FIESTA,
+          surface: 'gallery_overview',
+          count: 1,
+        }),
+      ]);
+      expect(capture.missingActions).toContain(AnalyticsAction.SESSION_OPENED);
+      expect(capture.missingActions).not.toContain(AnalyticsAction.GALLERY_OPENED);
+      expect(includesStaffVisits).toBe(false);
+    });
+
+    it('should flag rows captured before staff stopped being counted', async () => {
+      const event = await eventFactory.create();
+
+      await analyticFactory.createForEvent(event.token, AnalyticsAction.GALLERY_OPENED, {
+        source: AnalyticsSource.QR_FIESTA,
+        createdAt: new Date('2026-11-01T12:00:00.000Z'),
+      });
+
+      const { includesStaffVisits } = await service.getBehavior(event.token);
+
+      expect(includesStaffVisits).toBe(true);
     });
   });
 });

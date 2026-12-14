@@ -1,0 +1,57 @@
+meta {
+  name: get behavior
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{base_url}}/event-analytics/{{event_token}}/behavior
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  Capture quality, opened sessions (M1), actions per opened session (M3) and
+  reservation visits (R1) for one event. Needs a staff token: 401 without it,
+  404 for an unknown event token.
+
+  Example response (200):
+
+  {
+    "eventToken": "1487f80e-78db-426b-81de-ef56b1e62af8",
+    "includesStaffVisits": false,
+    "capture": {
+      "rows": [
+        {
+          "action": "session_opened",
+          "source": "direct",
+          "surface": null,
+          "count": 12,
+          "firstAt": "2026-12-01T18:02:11.000Z",
+          "lastAt": "2026-12-02T01:40:55.000Z"
+        }
+      ],
+      "missingActions": ["gallery_cta_clicked"]
+    },
+    "sessionsOpened": { "completed": 40, "opened": 12, "openedWithoutCompleted": 0, "rate": 0.3 },
+    "sessionActions": {
+      "openedSessions": 12,
+      "actions": [
+        { "action": "download", "total": 20, "sessions": 9, "rate": 0.75 }
+      ]
+    },
+    "reservationVisits": {
+      "eventDate": "2027-01-15",
+      "days": [{ "day": "2026-12-10", "visits": 3 }]
+    }
+  }
+}
