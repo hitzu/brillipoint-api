@@ -42,6 +42,7 @@ const TRACKED_SOURCES = [
   AnalyticsSource.QR_SESSION,
   AnalyticsSource.QR_PRINTED,
   AnalyticsSource.FIESTA_TO_SESSION,
+  AnalyticsSource.HOME_SEARCH,
   AnalyticsSource.DIRECT,
 ];
 
@@ -413,6 +414,7 @@ export class EventAnalyticsService {
       [AnalyticsSource.SESSION_TO_FIESTA]: 0,
       [AnalyticsSource.PHOTOBOOTH]: 0,
       [AnalyticsSource.ADMIN_PAGE]: 0,
+      [AnalyticsSource.HOME_SEARCH]: 0,
       [AnalyticsSource.DIRECT]: 0,
       total: 0,
     };

@@ -14,7 +14,8 @@ body:json {
   {
     "sessionToken": "{{session_token}}",
     "mime": "{{session_photo_mime}}",
-    "eventToken": "{{event_token}}"
+    "eventToken": "{{event_token}}",
+    "sessionNumber": {{session_number}}
   }
 }
 
@@ -22,6 +23,7 @@ vars:pre-request {
   session_token: c9d2e3f4-3100-4000-8000-cabbccddeeff
   session_photo_mime: image/jpeg
   event_token: 2f8e2465-24d8-4e07-b671-bdfc0b3dd39e
+  session_number: 1
 }
 
 script:post-response {
@@ -34,6 +36,11 @@ script:post-response {
   bru.setVar('session_original_photo_path', res.body.original.photoPath);
   bru.setVar('session_minimized_presigned_url', res.body.minimized.presignedUrl);
   bru.setVar('session_minimized_photo_path', res.body.minimized.photoPath);
+}
+
+docs {
+  `sessionNumber` is optional: the per-event number the photobooth assigned. It is stored only when this
+  call creates the session; apps that do not send it keep working.
 }
 
 settings {

@@ -42,6 +42,7 @@ import {
 } from './dto/event-theme/preview-theme.dto';
 import { PublicEventThemeResponseDto } from './dto/event-theme/public-event-theme.dto';
 import { resolvePublicThemeCache } from './theme/public-theme-cache';
+import { EventLookupQueryDto, EventLookupResponseDto } from './dto/event-lookup.dto';
 import { EventResponseDto } from './dto/event-response.dto';
 import { EventTypeDto } from './dto/event-types/event-types.dto';
 import { ServiceTypeDto } from './dto/service-types/service-types.dto';
@@ -171,6 +172,19 @@ export class EventsController {
     dto: UpdateEventThemeDto,
   ) {
     return this.eventTheme.updateEventTheme(id, dto);
+  }
+
+  @Get('lookup')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Find a private event (and optionally a session) by key, tokens only' })
+  @ApiOkResponse({ type: EventLookupResponseDto })
+  @ApiNotFoundResponse({ description: 'Unknown key, ambiguous key or public event' })
+  lookup(
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    query: EventLookupQueryDto,
+  ) {
+    return this.eventsService.lookupByKey(query.key, query.session);
   }
 
   @Get('by-key/:key')

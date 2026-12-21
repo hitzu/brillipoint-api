@@ -21,6 +21,7 @@ export class SessionFactory extends Factory<Session> {
       status: 'active',
       photoCount: 0,
       completedAt: null,
+      sessionNumber: null,
       eventId: 0,
     };
   }

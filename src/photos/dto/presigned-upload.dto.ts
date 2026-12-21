@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
 
 export class PresignedUploadDto {
   @ApiProperty({ description: 'Session UUID created by photobooth', example: 'b5f4a6e2-3c1d-4f8a-9b1e-1a2b3c4d5e6f' })
@@ -10,6 +10,15 @@ export class PresignedUploadDto {
   @IsOptional()
   @IsUUID('4')
   eventToken?: string;
+
+  @ApiPropertyOptional({
+    description: 'Per-event number the photobooth assigned to the session; stored only when the session is created',
+    example: 12,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sessionNumber?: number;
 
   @ApiProperty({
     description: 'Mime type for the asset being uploaded',

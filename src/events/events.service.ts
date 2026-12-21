@@ -13,9 +13,12 @@ import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
 import { isUniqueViolation } from '../config/errors/exceptions-handler';
 import { Booking } from '../bookings/entities/booking.entity';
 import { Photo } from '../photos/entities/photo.entity';
+import { Session } from '../photos/entities/session.entity';
 import { BOOKING_PURPOSE } from '../bookings/constants/booking_purpose.enum';
 import { GALLERY_STATUS } from './constants/gallery_status.enum';
+import { GALLERY_VISIBILITY } from './constants/gallery_visibility.enum';
 import { CreateEventDto } from './dto/create-event.dto';
+import { EventLookupResponseDto } from './dto/event-lookup.dto';
 import { EventResponseDto } from './dto/event-response.dto';
 import { EventV2ResponseDto } from './dto/v2/event-v2-response.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -130,6 +133,42 @@ export class EventsService {
     return plainToInstance(EventResponseDto, event, {
       excludeExtraneousValues: true,
     });
+  }
+
+  /**
+   * Public lookup behind brillipoint.com's "find your event": returns only
+   * tokens. The key is matched ignoring case and surrounding spaces; an
+   * unknown key, a key that matches two events (the unique index is
+   * case-sensitive) and a `public` event (#55) all answer the same 404.
+   */
+  async lookupByKey(key: string, sessionNumber?: number): Promise<EventLookupResponseDto> {
+    const matches = await this.eventRepository
+      .createQueryBuilder('event')
+      .where('LOWER(event.key) = LOWER(:key)', { key: key.trim() })
+      .take(2)
+      .getMany();
+    const event = matches.length === 1 ? matches[0] : null;
+    if (!event || event.galleryVisibility !== GALLERY_VISIBILITY.PRIVATE) {
+      throw new NotFoundException(EXCEPTION_RESPONSE.EVENT_NOT_FOUND);
+    }
+
+    if (sessionNumber == null) {
+      return { eventToken: event.token, sessionToken: null, session: 'not_requested' };
+    }
+
+    const sessions = await this.eventRepository.manager.getRepository(Session).find({
+      where: { eventId: event.id, sessionNumber },
+      select: { sessionToken: true },
+      take: 2,
+    });
+    if (sessions.length === 1) {
+      return { eventToken: event.token, sessionToken: sessions[0].sessionToken, session: 'found' };
+    }
+    return {
+      eventToken: event.token,
+      sessionToken: null,
+      session: sessions.length === 0 ? 'not_found' : 'ambiguous',
+    };
   }
 
   async getByKey(key: string): Promise<EventResponseDto> {
