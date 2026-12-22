@@ -113,6 +113,13 @@ export class SessionResponseDto {
   @ApiProperty({ enum: ['active', 'complete'] })
   status!: 'active' | 'complete';
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Per-event number the photobooth assigned; null for sessions created before it existed',
+  })
+  sessionNumber!: number | null;
+
   @ApiProperty({ type: [SessionPhotoItemDto] })
   photos!: SessionPhotoItemDto[];
 

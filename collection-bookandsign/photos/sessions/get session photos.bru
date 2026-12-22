@@ -24,6 +24,10 @@ script:post-response {
     throw new Error('Expected every returned photo to include minimizedUrl');
   }
 
+  if (res.body?.sessionNumber !== null && !Number.isInteger(res.body?.sessionNumber)) {
+    throw new Error('Expected sessionNumber to be an integer or null');
+  }
+
   if (!['private', 'public'].includes(res.body?.event?.galleryVisibility)) {
     throw new Error('Expected event.galleryVisibility to be "private" or "public"');
   }
@@ -35,6 +39,8 @@ settings {
 }
 
 docs {
+  `sessionNumber` is the per-event number the photobooth assigned (shown to the guest next to the photo);
+  null for sessions created before it existed.
   `event.galleryVisibility` is "public" when staff configured the event for
   guests who do not know each other; /mis-fotos then hides every access to
   the event gallery. `event.eventToken` stays in the response (the event

@@ -154,4 +154,42 @@ describe('SessionsService gallery visibility', () => {
       expect(result.event.galleryVisibility).toBe(GALLERY_VISIBILITY.PUBLIC);
     });
   });
+  describe('getSession session number', () => {
+    it('should return the number the photobooth assigned to the session', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+      const session = await sessionFactory.create({
+        eventId: event.id,
+        status: 'complete',
+        photoCount: 1,
+        sessionNumber: 23,
+      });
+      await photoFactory.create({
+        eventId: event.id,
+        sessionId: session.id,
+        status: PhotoStatus.READY,
+        storagePath: `photobooth/${event.id}/photo.jpg`,
+        publicUrl: 'https://public.example/photo.jpg',
+        minimizedPublicUrl: 'https://public.example/minimized/photo.jpg',
+      });
+
+      // Act
+      const result = await service.getSession(session.sessionToken);
+
+      // Assert
+      expect(result.sessionNumber).toBe(23);
+    });
+
+    it('should return a null number for a session created without one', async () => {
+      // Arrange
+      const event = await eventFactory.create();
+      const session = await createCompleteSession(event);
+
+      // Act
+      const result = await service.getSession(session.sessionToken);
+
+      // Assert
+      expect(result.sessionNumber).toBeNull();
+    });
+  });
 });

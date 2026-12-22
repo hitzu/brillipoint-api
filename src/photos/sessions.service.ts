@@ -374,6 +374,7 @@ export class SessionsService {
     const result: SessionResponseDto = {
       sessionToken: session.sessionToken,
       status: session.status,
+      sessionNumber: session.sessionNumber ?? null,
       photos: photoItems,
       event: {
         eventToken: session.event?.token ?? '',
