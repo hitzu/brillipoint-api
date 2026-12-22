@@ -280,6 +280,7 @@ export class SessionsService {
   async createSession(
     sessionToken: string,
     eventToken: string,
+    sessionNumber?: number,
   ): Promise<Session> {
     const event = await this.eventsService.findOneByToken(eventToken);
 
@@ -288,7 +289,7 @@ export class SessionsService {
       throw new ConflictException(EXCEPTION_RESPONSE.SESSION_ALREADY_EXISTS);
     }
 
-    const session = this.sessionRepository.create({ sessionToken, eventId: event.id })
+    const session = this.sessionRepository.create({ sessionToken, eventId: event.id, sessionNumber: sessionNumber ?? null })
 
     await this.sessionRepository.save(session);
 
@@ -373,6 +374,7 @@ export class SessionsService {
     const result: SessionResponseDto = {
       sessionToken: session.sessionToken,
       status: session.status,
+      sessionNumber: session.sessionNumber ?? null,
       photos: photoItems,
       event: {
         eventToken: session.event?.token ?? '',
@@ -610,7 +612,7 @@ export class SessionsService {
       if (!dto.eventToken) {
         throw new BadRequestException('eventToken is required when creating a session');
       }
-      session = await this.createSession(dto.sessionToken, dto.eventToken)
+      session = await this.createSession(dto.sessionToken, dto.eventToken, dto.sessionNumber)
     }
 
     const eventId = session.event?.id ?? session.eventId;

@@ -13,7 +13,8 @@ post {
 body:json {
   {
     "sessionToken": "{{session_token}}",
-    "mime": "{{session_photo_mime}}"
+    "mime": "{{session_photo_mime}}",
+    "sessionNumber": {{session_number}}
   }
 }
 
@@ -32,6 +33,11 @@ script:post-response {
 vars:pre-request {
   session_token: c1d2e3f4-0000-4000-8000-cabbccddeeff
   session_photo_mime: image/jpeg
+  session_number: 1
+}
+
+docs {
+  `sessionNumber` is optional and only used when the call also sends `eventToken` and creates the session.
 }
 
 settings {

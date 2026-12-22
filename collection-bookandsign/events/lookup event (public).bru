@@ -1,0 +1,33 @@
+meta {
+  name: lookup event (public)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{base_url}}/events/lookup?key={{event_key}}&session={{session_number}}
+  body: none
+  auth: none
+}
+
+vars:pre-request {
+  event_key: boda-ana
+  session_number: 12
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  Public. Finds a `private` event by its key (case and surrounding spaces ignored) and, with `session`,
+  that session of the event. Responds only `{ eventToken, sessionToken, session }`, where `session` is
+  `found | not_found | ambiguous | not_requested` and `sessionToken` is null unless `found`.
+  Unknown key, key shared by two events (case only) and `public` events answer the same 404.
+  Remove the `session` query parameter to search by key alone.
+}
