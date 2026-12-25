@@ -1,0 +1,27 @@
+meta {
+  name: update rule
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{base_url}}/operational-rules/rules/1
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "summary": "Entregar a adultos",
+    "active": true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

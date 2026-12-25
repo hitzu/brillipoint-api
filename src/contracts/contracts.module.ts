@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ConfirmContractService } from './confirm-contract.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsService } from './contracts.service';
 import { Contract } from './entities/contract.entity';
@@ -20,12 +21,15 @@ import { Booking } from '../bookings/entities/booking.entity';
 import { EventsModule } from '../events/events.module';
 import { StorageModule } from '../common/storage/storage.module';
 
+import { QuoterModule } from '../quoter/quoter.module';
+
 @Module({
   imports: [
     PaymentsModule,
     PromotionsModule,
     StorageModule,
     EventsModule,
+    QuoterModule,
     TypeOrmModule.forFeature([
       Contract,
       ContractExtra,
@@ -42,6 +46,7 @@ import { StorageModule } from '../common/storage/storage.module';
   controllers: [ContractsController],
   providers: [
     ContractsService,
+    ConfirmContractService,
     ContractsPreparationProfileService,
     PrepProfileUploadsService,
   ],

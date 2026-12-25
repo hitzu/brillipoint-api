@@ -1,0 +1,31 @@
+meta {
+  name: create template
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{base_url}}/quoter/templates
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "name": "Boda",
+    "expoPromotionId": 1,
+    "items": [
+      { "serviceId": 1, "quantity": 1, "components": [{ "text": "2 horas" }] },
+      { "productId": 1, "quantity": 50 }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

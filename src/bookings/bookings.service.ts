@@ -8,10 +8,12 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { isURL } from 'class-validator';
-import { LessThan, MoreThan, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
+import { isCancelledSale } from '../contracts/cancelled-sale';
 import { Contract } from '../contracts/entities/contract.entity';
+import { assertAgendaFree, lockAgenda } from './agenda';
 import { BookingDetailDto } from './dto/booking-detail.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { RescheduleBookingDto } from './dto/reschedule-booking.dto';
@@ -40,28 +42,44 @@ export class BookingsService {
 
     const contract = await this.resolveContract(dto.contractId);
 
-    await this.assertNoOverlap(dto.serviceStartsAt, dto.serviceEndsAt);
     await this.assertNoDuplicateEventBooking(
       dto.purpose ?? null,
       dto.contractId ?? null,
     );
 
     try {
-      const bookingToSave = this.bookingsRepository.create({
-        status: BOOKING_STATUS.CONFIRMED,
-        purpose: dto.purpose ?? null,
-        eventDate: dto.eventDate,
-        serviceStartsAt: dto.serviceStartsAt,
-        serviceEndsAt: dto.serviceEndsAt,
-        title: dto.title ?? null,
-        venueName: dto.venueName ?? null,
-        mapsUrl: dto.mapsUrl ?? null,
-        contractId: dto.contractId ?? null,
-      });
-      const saved = await this.bookingsRepository.save(bookingToSave);
+      // Checked and taken under the agenda lock, so two writers cannot both
+      // find the same slot free. `reschedule` still allows overlap on purpose.
+      const saved = await this.bookingsRepository.manager.transaction(
+        async (manager) => {
+          await lockAgenda(manager);
+          await this.assertContractNotCancelled(manager, dto.contractId);
+          await assertAgendaFree(
+            manager,
+            dto.serviceStartsAt,
+            dto.serviceEndsAt,
+          );
+          return manager.save(
+            manager.create(Booking, {
+              status: BOOKING_STATUS.CONFIRMED,
+              purpose: dto.purpose ?? null,
+              eventDate: dto.eventDate,
+              serviceStartsAt: dto.serviceStartsAt,
+              serviceEndsAt: dto.serviceEndsAt,
+              title: dto.title ?? null,
+              venueName: dto.venueName ?? null,
+              mapsUrl: dto.mapsUrl ?? null,
+              contractId: dto.contractId ?? null,
+            }),
+          );
+        },
+      );
       saved.contract = contract;
       return this.toDetail(saved);
     } catch (error) {
+      if (error instanceof ConflictException) {
+        throw error;
+      }
       if (this.isDuplicateEventBookingViolation(error)) {
         throw new ConflictException(
           EXCEPTION_RESPONSE.BOOKING_CONTRACT_ALREADY_HAS_EVENT,
@@ -72,10 +90,20 @@ export class BookingsService {
     }
   }
 
-  /** A booking with no `contractId` has no contract to validate. */
-  private async resolveContract(
+  /** Checked under the agenda lock, so a concurrent cancel cannot slip by. */
+  private async assertContractNotCancelled(
+    manager: EntityManager,
     contractId?: number,
-  ): Promise<Contract | null> {
+  ) {
+    if (contractId == null) return;
+    const contract = await manager.findOneBy(Contract, { id: contractId });
+    if (contract && isCancelledSale(contract)) {
+      throw new ConflictException(EXCEPTION_RESPONSE.CONTRACT_CANCELLED);
+    }
+  }
+
+  /** A booking with no `contractId` has no contract to validate. */
+  private async resolveContract(contractId?: number): Promise<Contract | null> {
     if (contractId == null) {
       return null;
     }
@@ -175,43 +203,6 @@ export class BookingsService {
       throw new BadRequestException(
         'serviceEndsAt must be after serviceStartsAt',
       );
-    }
-  }
-
-  /**
-   * Rejects a new range that overlaps any existing booking, using the
-   * half-open comparison `newStart < existingEnd && existingStart < newEnd`:
-   * a booking ending exactly when another starts is not a conflict. Overlap
-   * is checked globally, regardless of `purpose` or `venueName`, because the
-   * resource being scheduled is the two operators, not a venue.
-   *
-   * Only `create` calls this. `reschedule` deliberately keeps allowing
-   * overlap: a morning event routinely redefines its end so the afternoon
-   * team can arrive early, and services habitually arrive at the tail of the
-   * previous booking.
-   */
-  private async assertNoOverlap(
-    serviceStartsAt: Date,
-    serviceEndsAt: Date,
-  ): Promise<void> {
-    const conflicts = await this.bookingsRepository.find({
-      where: {
-        serviceStartsAt: LessThan(serviceEndsAt),
-        serviceEndsAt: MoreThan(serviceStartsAt),
-      },
-      order: { serviceStartsAt: 'ASC' },
-    });
-
-    if (conflicts.length > 0) {
-      throw new ConflictException({
-        ...EXCEPTION_RESPONSE.BOOKING_OVERLAP,
-        conflicts: conflicts.map((conflict) => ({
-          id: conflict.id,
-          title: conflict.title,
-          serviceStartsAt: conflict.serviceStartsAt,
-          serviceEndsAt: conflict.serviceEndsAt,
-        })),
-      });
     }
   }
 

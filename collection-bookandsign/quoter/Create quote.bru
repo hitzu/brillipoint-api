@@ -1,0 +1,28 @@
+meta {
+  name: Create quote
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{base_url}}/quoter/quotes
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "brandId": 1,
+    "customerName": "Ana",
+    "items": [{ "productId": 1, "quantity": 50, "unitPrice": 20, "giftUnits": 10 }]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

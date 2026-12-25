@@ -1,0 +1,28 @@
+meta {
+  name: update template
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{base_url}}/quoter/templates/1
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "name": "XV",
+    "active": false,
+    "expoPromotionId": null
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

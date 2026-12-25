@@ -46,6 +46,30 @@ enum ErrorMessages {
   BOOKING_CONTRACT_ALREADY_HAS_EVENT = 'BOOKING_CONTRACT_ALREADY_HAS_EVENT',
   EVENT_THEME_NOT_FOUND = 'EVENT_THEME_NOT_FOUND',
   EXTRA_PRODUCT_INVALID = 'EXTRA_PRODUCT_INVALID',
+  CATALOG_PRODUCT_NOT_FOUND = 'CATALOG_PRODUCT_NOT_FOUND',
+  CATALOG_SERVICE_NOT_FOUND = 'CATALOG_SERVICE_NOT_FOUND',
+  CATALOG_COMPONENT_INVALID = 'CATALOG_COMPONENT_INVALID',
+  RULE_NOT_FOUND = 'RULE_NOT_FOUND',
+  RULE_CATEGORY_NOT_FOUND = 'RULE_CATEGORY_NOT_FOUND',
+  RULE_TARGET_NOT_FOUND = 'RULE_TARGET_NOT_FOUND',
+  RULE_ASSIGNMENT_INVALID = 'RULE_ASSIGNMENT_INVALID',
+  RULE_GROUP_NOT_FOUND = 'RULE_GROUP_NOT_FOUND',
+  QUOTE_TEMPLATE_NOT_FOUND = 'QUOTE_TEMPLATE_NOT_FOUND',
+  QUOTE_TEMPLATE_ITEM_INVALID = 'QUOTE_TEMPLATE_ITEM_INVALID',
+  QUOTER_PROMOTION_NOT_FOUND = 'QUOTER_PROMOTION_NOT_FOUND',
+  QUOTER_PROMOTION_INVALID = 'QUOTER_PROMOTION_INVALID',
+  QUOTE_NOT_FOUND = 'QUOTE_NOT_FOUND',
+  QUOTE_ITEM_INVALID = 'QUOTE_ITEM_INVALID',
+  QUOTE_SCHEDULE_INVALID = 'QUOTE_SCHEDULE_INVALID',
+  QUOTE_CONVERTED = 'QUOTE_CONVERTED',
+  QUOTE_EXPIRED = 'QUOTE_EXPIRED',
+  QUOTE_CANCELLED = 'QUOTE_CANCELLED',
+  CONTRACT_DATA_MISSING = 'CONTRACT_DATA_MISSING',
+  CONTRACT_ITEMS_LOCKED = 'CONTRACT_ITEMS_LOCKED',
+  CONTRACT_NOT_DELETABLE = 'CONTRACT_NOT_DELETABLE',
+  CONTRACT_CANCELLED = 'CONTRACT_CANCELLED',
+  QUOTE_SCHEDULE_MISMATCH = 'QUOTE_SCHEDULE_MISMATCH',
+  QUOTE_TEMPLATE_PROMOTION_INVALID = 'QUOTE_TEMPLATE_PROMOTION_INVALID',
 }
 
 export const EXCEPTION_RESPONSE: Record<
@@ -240,5 +264,106 @@ export const EXCEPTION_RESPONSE: Record<
   [ErrorMessages.EXTRA_PRODUCT_INVALID]: {
     code: 50,
     message: 'extra products must exist and belong to the extra brand',
+  },
+  [ErrorMessages.CATALOG_PRODUCT_NOT_FOUND]: {
+    code: 51,
+    message: 'catalog product not found',
+  },
+  [ErrorMessages.CATALOG_SERVICE_NOT_FOUND]: {
+    code: 52,
+    message: 'catalog service not found',
+  },
+  [ErrorMessages.CATALOG_COMPONENT_INVALID]: {
+    code: 53,
+    message:
+      'a component must be a product with a positive quantity or a descriptive text',
+  },
+  [ErrorMessages.RULE_NOT_FOUND]: {
+    code: 54,
+    message: 'operational rule not found',
+  },
+  [ErrorMessages.RULE_CATEGORY_NOT_FOUND]: {
+    code: 55,
+    message: 'rule category not found',
+  },
+  [ErrorMessages.RULE_TARGET_NOT_FOUND]: {
+    code: 56,
+    message: 'assigned brand, service or product not found',
+  },
+  [ErrorMessages.RULE_ASSIGNMENT_INVALID]: {
+    code: 57,
+    message:
+      'a global rule has no assignments and a specific rule needs at least one',
+  },
+  [ErrorMessages.RULE_GROUP_NOT_FOUND]: {
+    code: 58,
+    message: 'rule group not found',
+  },
+  [ErrorMessages.QUOTE_TEMPLATE_NOT_FOUND]: {
+    code: 59,
+    message: 'quote template not found',
+  },
+  [ErrorMessages.QUOTE_TEMPLATE_ITEM_INVALID]: {
+    code: 60,
+    message:
+      'a template item is one product or one service, and only services have custom contents',
+  },
+  [ErrorMessages.QUOTER_PROMOTION_NOT_FOUND]: {
+    code: 61,
+    message: 'quoter promotion not found',
+  },
+  [ErrorMessages.QUOTER_PROMOTION_INVALID]: {
+    code: 62,
+    message:
+      'a promotion has one benefit: a percentage up to 100, an amount, or one gift',
+  },
+  [ErrorMessages.QUOTE_NOT_FOUND]: {
+    code: 63,
+    message: 'quote not found',
+  },
+  [ErrorMessages.QUOTE_ITEM_INVALID]: {
+    code: 64,
+    message:
+      'a quote concept is a kept one, or an available product or service',
+  },
+  [ErrorMessages.QUOTE_SCHEDULE_INVALID]: {
+    code: 65,
+    message: 'a schedule has a start, an end and an event date',
+  },
+  [ErrorMessages.QUOTE_CONVERTED]: {
+    code: 66,
+    message: 'the quote already became a contract',
+  },
+  [ErrorMessages.QUOTE_EXPIRED]: {
+    code: 67,
+    message: 'the quote expired; extend it before selling it',
+  },
+  [ErrorMessages.QUOTE_CANCELLED]: {
+    code: 68,
+    message: 'the quote is cancelled',
+  },
+  [ErrorMessages.CONTRACT_DATA_MISSING]: {
+    code: 69,
+    message: 'data required to confirm the contract is missing',
+  },
+  [ErrorMessages.CONTRACT_ITEMS_LOCKED]: {
+    code: 70,
+    message: 'the concepts of this contract cannot be changed',
+  },
+  [ErrorMessages.CONTRACT_NOT_DELETABLE]: {
+    code: 71,
+    message: 'this contract cannot be deleted; cancel it instead',
+  },
+  [ErrorMessages.CONTRACT_CANCELLED]: {
+    code: 72,
+    message: 'the contract is cancelled',
+  },
+  [ErrorMessages.QUOTE_SCHEDULE_MISMATCH]: {
+    code: 73,
+    message: 'the schedule does not match the quote',
+  },
+  [ErrorMessages.QUOTE_TEMPLATE_PROMOTION_INVALID]: {
+    code: 74,
+    message: 'gift units are required only for gift promotions',
   },
 };

@@ -1,3 +1,4 @@
+import { QuotesService } from '../quoter/quotes.service';
 import {
   BadRequestException,
   ConflictException,
@@ -23,6 +24,14 @@ import { PromotionPackageFactory } from '../../test/factories/promotions/promoti
 import { StoragePort } from '../common/storage/storage.port';
 import { PaymentsService } from '../payments/payments.service';
 import { PromotionsService } from '../promotions/promotions.service';
+import { CatalogProductsService } from '../catalog/catalog-products.service';
+import { CatalogProduct } from '../catalog/entities/catalog-product.entity';
+import { OperationalRule } from '../operational-rules/entities/operational-rule.entity';
+import { RuleCategory } from '../operational-rules/entities/rule-category.entity';
+import { RuleService } from '../operational-rules/entities/rule-service.entity';
+import { OperationalRulesResolver } from '../operational-rules/operational-rules.resolver';
+import { OperationalRulesService } from '../operational-rules/operational-rules.service';
+import { RuleCategoriesService } from '../operational-rules/rule-categories.service';
 import { ContractsService } from './contracts.service';
 import { AddExtraDto } from './dto/add-extra.dto';
 import { AddItemDto } from './dto/add-item.dto';
@@ -95,6 +104,7 @@ describe('ContractsService', () => {
           },
         },
         PromotionsService,
+        { provide: QuotesService, useValue: {} },
         { provide: DataSource, useValue: TestDataSource },
         {
           provide: getRepositoryToken(Promotion),
@@ -937,6 +947,53 @@ describe('ContractsService', () => {
         where: { contractId: result.id, packageId: pkg.id },
       });
       expect(contractPackage?.itemsSnapshot).toHaveLength(3);
+    });
+
+    it('should keep historical contracts intact when the new catalog and rules are used', async () => {
+      // Arrange
+      const { led, baseDto } = await arrangeSignatureWithCanvas();
+      const snapshot = await service.createContract(baseDto);
+      const live = await service.createContract({
+        ...baseDto,
+        sku: 'SKU-LIVE-CATALOG',
+      });
+      await contractPackagesRepo.update(
+        { contractId: live.id },
+        { itemsSnapshot: null },
+      );
+      const read = async () => ({
+        details: [
+          await service.getDetail(snapshot.id),
+          await service.getDetail(live.id),
+        ],
+        rows: await contractPackagesRepo.find({ order: { id: 'ASC' } }),
+      });
+      const before = await read();
+
+      // Act
+      const product = await new CatalogProductsService(
+        TestDataSource.getRepository(CatalogProduct),
+      ).create({ name: led.name, description: led.name });
+      const category = await new RuleCategoriesService(
+        TestDataSource.getRepository(RuleCategory),
+      ).create({ name: 'Trato' });
+      await new OperationalRulesService(
+        TestDataSource.getRepository(OperationalRule),
+        TestDataSource.getRepository(RuleService),
+      ).create({
+        title: 'LED',
+        content: 'LED',
+        categoryId: category.id,
+        modality: 'specific',
+        productIds: [product.id],
+      });
+      const rules = await new OperationalRulesResolver(
+        TestDataSource.getRepository(OperationalRule),
+      ).resolve({ brandId: baseDto.brandId, productIds: [product.id] });
+
+      // Assert
+      expect(rules.map((rule) => rule.title)).toEqual(['LED']);
+      expect(await read()).toEqual(before);
     });
   });
 

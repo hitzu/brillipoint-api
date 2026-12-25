@@ -30,3 +30,9 @@ settings {
   encodeUrl: true
   timeout: 0
 }
+
+docs {
+  For a contract with `origin: QUOTER`, cancelling also frees its date (bookings are
+  soft-deleted and still returned here) and its payments stop counting (`paidAmount: 0`,
+  still listed). Contracts with `origin: LEGACY` keep date and money as before.
+}

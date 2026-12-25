@@ -15,6 +15,8 @@ import { CreatePaymentReceiptUploadUrlDto } from '../payments/dto/create-payment
 import { PaymentReceiptUploadUrlDto } from '../payments/dto/payment-receipt-upload-url.dto';
 import { UpdatePaymentDto } from '../payments/dto/update-payment.dto';
 import { PaymentsService } from '../payments/payments.service';
+import { toPublicItem } from '../quoter/quote.presenter';
+import { QuotesService } from '../quoter/quotes.service';
 import { Payment } from '../payments/entities/payment.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 import { Contract } from './entities/contract.entity';
@@ -24,6 +26,9 @@ import { ContractDetailDto } from './dto/contract-detail.dto';
 import { CreateContractFromSlotsDto } from './dto/create-contract-from-slots.dto';
 import { UpdateItemDto } from './dto/update-item.dto';
 import { CONTRACT_STATUS } from './types/contract-status.types';
+import { CONTRACT_ORIGIN } from './types/contract-origin.types';
+import { isCancelledSale } from './cancelled-sale';
+import { assertAgendaFree, lockAgenda } from '../bookings/agenda';
 import { CONTRACT_TRANSPORT_STATUS } from './types/contract-transport-status.types';
 import { UpdateTransportDto } from './dto/update-transport.dto';
 import { ContractExtra } from './entities/contract-extra.entity';
@@ -87,20 +92,28 @@ export class ContractsService {
     private readonly eventsRepository: Repository<Event>,
     @InjectRepository(Booking)
     private readonly bookingsRepository: Repository<Booking>,
+    private readonly quotes: QuotesService,
   ) {}
 
   private async findBookingsByContractId(
     contractId: number,
+    withDeleted = false,
   ): Promise<Booking[]> {
     return this.bookingsRepository.find({
       where: { contractId },
+      withDeleted,
       order: { serviceStartsAt: 'ASC' },
     });
   }
 
   private async findBookingsByContractIds(
-    contractIds: number[],
+    contracts: Contract[],
   ): Promise<Map<number, Booking[]>> {
+    const contractIds = contracts.map((contract) => contract.id);
+    // A cancelled sale still shows the date it had.
+    const cancelled = new Set(
+      contracts.filter(isCancelledSale).map((contract) => contract.id),
+    );
     const byContractId = new Map<number, Booking[]>();
     if (!contractIds.length) {
       return byContractId;
@@ -108,9 +121,11 @@ export class ContractsService {
     const bookings = await this.bookingsRepository.find({
       where: { contractId: In(contractIds) },
       order: { serviceStartsAt: 'ASC' },
+      withDeleted: true,
     });
     for (const booking of bookings) {
       if (booking.contractId == null) continue;
+      if (booking.deletedAt && !cancelled.has(booking.contractId)) continue;
       const list = byContractId.get(booking.contractId) ?? [];
       list.push(booking);
       byContractId.set(booking.contractId, list);
@@ -391,7 +406,18 @@ export class ContractsService {
     return { promotionId: null, discountPercentage: 0, finalPrice: gross };
   }
 
-  addItem(contractId: number, dto: AddItemDto): void {
+  /** The concepts of a new-flow contract are what was sold; they do not move. */
+  private async assertItemsEditable(contractId: number): Promise<void> {
+    const contract = await this.contractsRepository.findOne({
+      where: { id: contractId },
+    });
+    if (contract?.origin === CONTRACT_ORIGIN.QUOTER) {
+      throw new ConflictException(EXCEPTION_RESPONSE.CONTRACT_ITEMS_LOCKED);
+    }
+  }
+
+  async addItem(contractId: number, dto: AddItemDto): Promise<void> {
+    await this.assertItemsEditable(contractId);
     console.log('addItem', contractId, dto);
     //pending
   }
@@ -560,6 +586,7 @@ export class ContractsService {
     actorUserId: number,
   ): Promise<ContractDetailDto> {
     void actorUserId;
+    await this.assertItemsEditable(contractId);
     const contract = await this.contractsRepository.findOne({
       where: { id: contractId },
     });
@@ -590,6 +617,7 @@ export class ContractsService {
     actorUserId: number,
   ): Promise<ContractDetailDto> {
     void actorUserId;
+    await this.assertItemsEditable(contractId);
     const contract = await this.contractsRepository.findOne({
       where: { id: contractId },
     });
@@ -712,6 +740,7 @@ export class ContractsService {
     if (!contract) {
       throw new NotFoundException('Contract not found');
     }
+    const cancelledSale = isCancelledSale(contract);
     const [items, extras, payments, paidAmount, bookings] = await Promise.all([
       this.contractPackagesRepository.find({
         where: { contractId },
@@ -728,8 +757,8 @@ export class ContractsService {
       this.paymentsService
         .listPaymentsByContract(contractId)
         .then((list) => this.paymentsService.withReceiptUrls(list)),
-      this.sumPayments(contractId),
-      this.findBookingsByContractId(contractId),
+      cancelledSale ? 0 : this.sumPayments(contractId),
+      this.findBookingsByContractId(contractId, cancelledSale),
     ]);
     return plainToInstance(
       ContractDetailDto,
@@ -769,9 +798,13 @@ export class ContractsService {
       return await this.getDetail(contractId);
     }
     await this.dataSource.transaction(async (manager) => {
+      await lockAgenda(manager);
       await manager.getRepository(Contract).update(contractId, {
         status: CONTRACT_STATUS.CANCELLED,
       });
+      if (contract.origin === CONTRACT_ORIGIN.QUOTER) {
+        await manager.getRepository(Booking).softDelete({ contractId });
+      }
     });
     return await this.getDetail(contractId);
   }
@@ -790,10 +823,37 @@ export class ContractsService {
     if (contract.status !== CONTRACT_STATUS.CANCELLED) {
       return await this.getDetail(contractId);
     }
-    await this.contractsRepository.update(contractId, {
-      status: CONTRACT_STATUS.CONFIRMED,
+    await this.dataSource.transaction(async (manager) => {
+      await lockAgenda(manager);
+      // Read again under the lock: a concurrent reopen may have won.
+      const current = await manager.findOneByOrFail(Contract, {
+        id: contractId,
+      });
+      if (current.status !== CONTRACT_STATUS.CANCELLED) return;
+      if (current.origin === CONTRACT_ORIGIN.QUOTER) {
+        await this.takeDatesBack(manager, contractId);
+      }
+      await manager.update(Contract, contractId, {
+        status: CONTRACT_STATUS.CONFIRMED,
+      });
     });
     return await this.getDetail(contractId);
+  }
+
+  private async takeDatesBack(manager: EntityManager, contractId: number) {
+    const bookings = await manager.find(Booking, {
+      where: { contractId },
+      withDeleted: true,
+    });
+    for (const booking of bookings) {
+      if (!booking.deletedAt) continue;
+      await assertAgendaFree(
+        manager,
+        booking.serviceStartsAt,
+        booking.serviceEndsAt,
+      );
+      await manager.restore(Booking, booking.id);
+    }
   }
 
   async finalize(
@@ -801,20 +861,19 @@ export class ContractsService {
     actorUserId: number,
   ): Promise<ContractDetailDto> {
     void actorUserId;
-    const contract = await this.contractsRepository.findOne({
-      where: { id: contractId },
-    });
-    if (!contract) {
-      throw new NotFoundException('Contract not found');
-    }
-    if (contract.status === CONTRACT_STATUS.CANCELLED) {
-      throw new ConflictException('Cannot finalize a cancelled contract');
-    }
-    if (contract.status === CONTRACT_STATUS.FINALIZED) {
-      return await this.getDetail(contractId);
-    }
-    await this.contractsRepository.update(contractId, {
-      status: CONTRACT_STATUS.FINALIZED,
+    await this.dataSource.transaction(async (manager) => {
+      await lockAgenda(manager);
+      const contract = await manager.findOneBy(Contract, { id: contractId });
+      if (!contract) {
+        throw new NotFoundException('Contract not found');
+      }
+      if (contract.status === CONTRACT_STATUS.CANCELLED) {
+        throw new ConflictException('Cannot finalize a cancelled contract');
+      }
+      if (contract.status === CONTRACT_STATUS.FINALIZED) return;
+      await manager.update(Contract, contractId, {
+        status: CONTRACT_STATUS.FINALIZED,
+      });
     });
     return await this.getDetail(contractId);
   }
@@ -874,6 +933,7 @@ export class ContractsService {
 
     const contractId = contract.id;
 
+    const cancelledSale = isCancelledSale(contract);
     const [packages, extras, payments, paidAmount, bookings] =
       await Promise.all([
         this.contractPackagesRepository.find({
@@ -892,11 +952,11 @@ export class ContractsService {
         this.paymentsService
           .listPaymentsByContract(contractId)
           .then((list) => this.paymentsService.withReceiptUrls(list)),
-        this.sumPayments(contractId),
-        this.findBookingsByContractId(contractId),
+        cancelledSale ? 0 : this.sumPayments(contractId),
+        this.findBookingsByContractId(contractId, cancelledSale),
       ]);
 
-    return plainToInstance(
+    const detail = plainToInstance(
       ContractDetailDto,
       {
         contract: maskedContract,
@@ -910,6 +970,30 @@ export class ContractsService {
       },
       { excludeExtraneousValues: true },
     );
+
+    if (contract.origin === CONTRACT_ORIGIN.QUOTER) {
+      detail.sale = await this.describeSoldItems(contract);
+    }
+    return detail;
+  }
+
+  private async describeSoldItems(contract: Contract) {
+    const { soldItems = [] } = await this.contractsRepository.findOneOrFail({
+      where: { id: contract.id },
+      relations: { soldItems: { components: true } },
+    });
+    const items = [...soldItems]
+      .sort((a, b) => a.position - b.position)
+      .map((item) => ({
+        ...item,
+        components: [...(item.components ?? [])].sort((a, b) => a.id - b.id),
+      }));
+    return {
+      ...(await this.quotes.describeSale(contract.brandId!, items)),
+      items: items.map(toPublicItem),
+      discounts: contract.discounts,
+      discountAmounts: contract.discountAmounts,
+    };
   }
 
   async addContractSlot(
@@ -969,9 +1053,8 @@ export class ContractsService {
       )
       .getMany();
 
-    const bookingsByContractId = await this.findBookingsByContractIds(
-      contracts.map((c) => c.id),
-    );
+    const bookingsByContractId =
+      await this.findBookingsByContractIds(contracts);
 
     const contractsWithEventToken = contracts.map((c) => ({
       ...c,
@@ -990,6 +1073,9 @@ export class ContractsService {
     });
     if (!contract) {
       throw new NotFoundException('Contract not found');
+    }
+    if (contract.origin === CONTRACT_ORIGIN.QUOTER) {
+      throw new ConflictException(EXCEPTION_RESPONSE.CONTRACT_NOT_DELETABLE);
     }
     await this.dataSource.transaction(async (manager) => {
       const contractSlots = await manager.getRepository(ContractSlot).find({

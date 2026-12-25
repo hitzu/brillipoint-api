@@ -1,0 +1,26 @@
+meta {
+  name: create rule category
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{base_url}}/operational-rules/categories
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "name": "Trato"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

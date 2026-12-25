@@ -30,6 +30,11 @@ export const INCLUDED_TABLES = [
 ] as const;
 
 export const EXCLUDED_TABLES = [
+  'contract_item_components',
+  'contract_items',
+  'quote_item_components',
+  'quote_items',
+  'quotes',
   'tokens',
   'payments',
   'sessions',
@@ -39,6 +44,20 @@ export const EXCLUDED_TABLES = [
   'event_analytics',
   'contract_preparation_profiles',
   'carousels',
+  'catalog_products',
+  'catalog_service_components',
+  'catalog_services',
+  'operational_rule_brands',
+  'operational_rule_categories',
+  'operational_rule_group_items',
+  'operational_rule_groups',
+  'operational_rule_products',
+  'operational_rule_services',
+  'operational_rules',
+  'quote_template_item_components',
+  'quote_template_items',
+  'quote_templates',
+  'quoter_promotions',
 ] as const;
 
 export type IncludedTable = (typeof INCLUDED_TABLES)[number];
@@ -266,6 +285,8 @@ export function sanitizeRow(
     case 'contracts':
       return {
         ...row,
+        // Quotes are not copied, so the reference would break its foreign key.
+        ...(row.quote_id != null && { quote_id: null }),
         client_name: nullableReplacement(
           row.client_name,
           `Local Client ${String(id)}`,

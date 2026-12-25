@@ -25,3 +25,8 @@ settings {
   encodeUrl: true
   timeout: 0
 }
+
+docs {
+  For a contract with `origin: QUOTER`, the freed date is checked again: a slot sold
+  meanwhile answers 409 with `conflicts` and the contract stays cancelled.
+}

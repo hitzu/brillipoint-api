@@ -1,0 +1,20 @@
+meta {
+  name: Cancel quote
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{base_url}}/quoter/quotes/1/cancel
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

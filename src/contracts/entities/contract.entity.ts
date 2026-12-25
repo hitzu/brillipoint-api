@@ -5,6 +5,7 @@ import {
   ManyToOne,
   OneToMany,
   OneToOne,
+  Unique,
 } from 'typeorm';
 
 import { BaseTimeEntity } from '../../common/entities/base-time.entity';
@@ -22,8 +23,13 @@ import { ContractSlot } from './contract-slot.entity';
 import { User } from '../../users/entities/user.entity';
 import { Event } from '../../events/entities/event.entity';
 import { Brand } from '../../brands/entities/brand.entity';
+import { OfferedDiscount, Quote } from '../../quoter/entities/quote.entity';
+import { CONTRACT_ORIGIN } from '../types/contract-origin.types';
+import { ContractItem } from './contract-item.entity';
 
 @Entity('contracts')
+@Unique('UQ_contracts_quote', ['quoteId'])
+@Unique('UQ_contracts_confirmation_key', ['confirmationKey'])
 @UseDto(ContractDto)
 export class Contract extends BaseTimeEntity {
   @Column('integer', { name: 'user_id' })
@@ -106,6 +112,34 @@ export class Contract extends BaseTimeEntity {
 
   @Column('enum', { enum: CONTRACT_STATUS, default: CONTRACT_STATUS.ACTIVE })
   status: CONTRACT_STATUS = CONTRACT_STATUS.ACTIVE;
+
+  @Column('enum', {
+    enum: CONTRACT_ORIGIN,
+    enumName: 'contract_origin',
+    default: CONTRACT_ORIGIN.LEGACY,
+  })
+  origin: CONTRACT_ORIGIN = CONTRACT_ORIGIN.LEGACY;
+
+  @Column('integer', { name: 'quote_id', nullable: true })
+  quoteId: number | null = null;
+
+  @ManyToOne(() => Quote, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'quote_id' })
+  quote?: Quote | null;
+
+  @Column('jsonb', { default: [] })
+  discounts: OfferedDiscount[] = [];
+
+  @Column('jsonb', { name: 'discount_amounts', default: [] })
+  discountAmounts: number[] = [];
+
+  @Column('uuid', { name: 'confirmation_key', nullable: true })
+  confirmationKey: string | null = null;
+
+  @OneToMany(() => ContractItem, (item) => item.contract, {
+    cascade: ['insert'],
+  })
+  soldItems?: ContractItem[];
 
   /**
    * Legacy relation kept for compatibility while migrating to multi-slot.

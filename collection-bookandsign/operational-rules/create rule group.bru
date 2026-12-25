@@ -1,0 +1,27 @@
+meta {
+  name: create rule group
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{base_url}}/operational-rules/groups
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "name": "Básicas",
+    "ruleIds": [1]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

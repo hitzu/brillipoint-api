@@ -1,0 +1,27 @@
+meta {
+  name: preview draft rules without brand
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{base_url}}/operational-rules/preview
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "serviceRuleIds": [1],
+    "productIds": [1]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,47 @@
+meta {
+  name: Confirm contract
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{base_url}}/contracts/confirm
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "confirmationKey": "6f1c1c3e-2f6b-4f53-9a1d-0c2f8f4d7a10",
+    "userId": 1,
+    "clientName": "Ana López",
+    "clientPhone": "5512345678",
+    "eventDate": "2027-03-20",
+    "startTime": "10:00",
+    "endTime": "14:00",
+    "offer": {
+      "brandId": 1,
+      "items": [{ "serviceId": 1, "quantity": 1, "unitPrice": 4150 }]
+    },
+    "deposit": { "amount": 1000, "method": "cash" }
+  }
+}
+
+docs {
+  Creates the contract, its first payment and its booking at once.
+  Send `quoteId` instead of `offer` to convert a quote; only the data the
+  quote lacks is needed. Repeating a `confirmationKey` returns the same sale.
+  Error codes: 66 quote converted, 67 quote expired, 68 quote cancelled,
+  69 missing data (`missing` lists the fields), 73 the date or times differ
+  from the quote's. A phone counts as contact only with 10 digits (optionally
+  behind 52); otherwise it is not stored.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

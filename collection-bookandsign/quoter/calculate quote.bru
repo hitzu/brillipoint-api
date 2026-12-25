@@ -1,0 +1,30 @@
+meta {
+  name: calculate quote
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{base_url}}/quoter/calculate
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "lines": [
+      { "quantity": 1, "unitPrice": 2900, "discounts": [{ "type": "percent", "value": 10 }] },
+      { "quantity": 50, "unitPrice": 20, "giftUnits": 10 }
+    ],
+    "discounts": [{ "type": "amount", "value": 160 }]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,37 @@
+meta {
+  name: create catalog service
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{base_url}}/catalog/services
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "name": "Glitter Bar móvil — 30 minutos",
+    "description": "Barra móvil",
+    "suggestedPrice": 1500,
+    "components": [
+      {
+        "productId": 1,
+        "quantity": 20
+      },
+      {
+        "text": "1 persona atendiendo"
+      }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

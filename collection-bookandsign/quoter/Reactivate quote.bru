@@ -1,0 +1,26 @@
+meta {
+  name: Reactivate quote
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{base_url}}/quoter/quotes/1/reactivate
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "days": 0
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

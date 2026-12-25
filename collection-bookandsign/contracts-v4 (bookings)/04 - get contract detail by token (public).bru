@@ -35,3 +35,12 @@ settings {
   encodeUrl: true
   timeout: 0
 }
+
+docs {
+  Public page behind `/reserva/{token}`. Contracts sold from a quote or at Expo
+  (`origin: quoter`) also return `sale`: issuing brand (name, logoUrl), sold
+  items with their components, discounts, discountAmounts and the operational
+  rules in force now. `packages` and `extras` are empty for them. Older
+  contracts have no `sale`. A 404 means the token has no contract yet; the
+  client may then ask `GET /quoter/public/:token`.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: update rule group
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{base_url}}/operational-rules/groups/1
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "ruleIds": [1]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

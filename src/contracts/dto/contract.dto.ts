@@ -8,6 +8,7 @@ import {
   IsString,
 } from 'class-validator';
 
+import { CONTRACT_ORIGIN } from '../types/contract-origin.types';
 import { CONTRACT_STATUS } from '../types/contract-status.types';
 import { CONTRACT_TRANSPORT_STATUS } from '../types/contract-transport-status.types';
 import { ContractBookingSummaryDto } from './contract-booking-summary.dto';
@@ -20,6 +21,10 @@ export class ContractDto {
   @Expose()
   @IsEnum(CONTRACT_STATUS)
   status!: CONTRACT_STATUS;
+
+  @Expose()
+  @IsEnum(CONTRACT_ORIGIN)
+  origin!: CONTRACT_ORIGIN;
 
   @Expose()
   @IsNumber()

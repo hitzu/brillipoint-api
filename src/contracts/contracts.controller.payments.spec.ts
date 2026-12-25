@@ -4,6 +4,7 @@ import request from 'supertest';
 
 import { PAYMENT_METHOD } from './types/payment-method.types';
 import type { PaymentResponseDto } from '../payments/dto/payment-response.dto';
+import { ConfirmContractService } from './confirm-contract.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsService } from './contracts.service';
 import { ContractsPreparationProfileService } from './preparation-profile/contracts-preparation-profile.service';
@@ -35,6 +36,7 @@ describe('ContractsController (payments)', () => {
         { provide: ContractsPreparationProfileService, useValue: {} },
         { provide: PrepProfileUploadsService, useValue: {} },
         { provide: EventAnalyticsService, useValue: {} },
+        { provide: ConfirmContractService, useValue: {} },
       ],
     }).compile();
 
@@ -75,6 +77,7 @@ describe('ContractsController (payments)', () => {
         { provide: ContractsPreparationProfileService, useValue: {} },
         { provide: PrepProfileUploadsService, useValue: {} },
         { provide: EventAnalyticsService, useValue: {} },
+        { provide: ConfirmContractService, useValue: {} },
       ],
     }).compile();
 
@@ -106,6 +109,7 @@ describe('ContractsController (payments)', () => {
         { provide: ContractsPreparationProfileService, useValue: {} },
         { provide: PrepProfileUploadsService, useValue: {} },
         { provide: EventAnalyticsService, useValue: {} },
+        { provide: ConfirmContractService, useValue: {} },
       ],
     }).compile();
 
@@ -143,6 +147,7 @@ describe('ContractsController (payments)', () => {
         { provide: ContractsPreparationProfileService, useValue: {} },
         { provide: PrepProfileUploadsService, useValue: {} },
         { provide: EventAnalyticsService, useValue: {} },
+        { provide: ConfirmContractService, useValue: {} },
       ],
     }).compile();
 

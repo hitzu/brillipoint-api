@@ -1,0 +1,24 @@
+meta {
+  name: List quotes
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{base_url}}/quoter/quotes?search=Ana
+  body: none
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+params:query {
+  search: Ana
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

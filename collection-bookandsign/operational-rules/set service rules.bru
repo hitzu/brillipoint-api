@@ -1,0 +1,26 @@
+meta {
+  name: set service rules
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{base_url}}/operational-rules/services/1/rules
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "ruleIds": [1]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

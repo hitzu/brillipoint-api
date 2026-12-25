@@ -18,6 +18,9 @@ import { PackagesModule } from './packages/packages.module';
 import { TermsModule } from './terms/terms.module';
 import { SlotsModule } from './slots/slots.module';
 import { NotesModule } from './notes/notes.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { QuoterModule } from './quoter/quoter.module';
+import { OperationalRulesModule } from './operational-rules/operational-rules.module';
 import { ContractsModule } from './contracts/contracts.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { EventsModule } from './events/events.module';
@@ -52,6 +55,9 @@ import { ThemeAssetsModule } from './theme-assets/theme-assets.module';
     TermsModule,
     SlotsModule,
     NotesModule,
+    CatalogModule,
+    QuoterModule,
+    OperationalRulesModule,
     ContractsModule,
     PromotionsModule,
     EventsModule,

@@ -24,3 +24,9 @@ settings {
   encodeUrl: true
   timeout: 0
 }
+
+docs {
+  Only for contracts with `origin: LEGACY`. A `QUOTER` contract answers 409 (code 71);
+  cancel it instead. Its items cannot be added, changed or removed either (409, code 70),
+  and a cancelled one takes no new booking (409, code 72).
+}

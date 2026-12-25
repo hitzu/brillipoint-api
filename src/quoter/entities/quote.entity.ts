@@ -1,0 +1,95 @@
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
+
+import { Brand } from '../../brands/entities/brand.entity';
+import { decimalTransformer } from '../../catalog/entities/decimal-transformer';
+import { BaseTimeEntity } from '../../common/entities/base-time.entity';
+import type { Adjustment } from '../calculate-quote';
+import { QuoteItem } from './quote-item.entity';
+
+// Expired is not a status: it follows from `validUntil`.
+export type QuoteStatus = 'active' | 'cancelled';
+
+export type OfferedDiscount = Adjustment & { label?: string };
+
+@Entity('quotes')
+export class Quote extends BaseTimeEntity {
+  @Index('UQ_quotes_token', { unique: true })
+  @Column('uuid')
+  token!: string;
+
+  @Column('integer', { name: 'brand_id' })
+  brandId!: number;
+
+  @Column('text', { name: 'customer_name' })
+  customerName!: string;
+
+  @Column('text', { name: 'customer_phone', nullable: true })
+  customerPhone: string | null = null;
+
+  @Column('text', { name: 'customer_email', nullable: true })
+  customerEmail: string | null = null;
+
+  @Column('date', { name: 'event_date', nullable: true })
+  eventDate: string | null = null;
+
+  @Column('time', { name: 'start_time', nullable: true })
+  startTime: string | null = null;
+
+  @Column('time', { name: 'end_time', nullable: true })
+  endTime: string | null = null;
+
+  /** Last civil day, in Mexico City, on which the prices hold. */
+  @Column('date', { name: 'valid_until' })
+  validUntil!: string;
+
+  @Column('enum', {
+    enum: ['active', 'cancelled'],
+    enumName: 'quote_status',
+    default: 'active',
+  })
+  status: QuoteStatus = 'active';
+
+  @Column('jsonb', { default: [] })
+  discounts: OfferedDiscount[] = [];
+
+  @Column('jsonb', { name: 'discount_amounts', default: [] })
+  discountAmounts: number[] = [];
+
+  @Column('numeric', {
+    precision: 18,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
+  initial!: number;
+
+  @Column('numeric', {
+    precision: 18,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
+  savings!: number;
+
+  @Column('numeric', {
+    precision: 18,
+    scale: 2,
+    transformer: decimalTransformer,
+  })
+  total!: number;
+
+  @ManyToOne(() => Brand, { nullable: false, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'brand_id' })
+  brand?: Brand;
+
+  @OneToMany(() => QuoteItem, (item) => item.quote)
+  items?: QuoteItem[];
+
+  /** Not a column: the sale this quote became, attached when read. */
+  contractId?: number | null;
+}

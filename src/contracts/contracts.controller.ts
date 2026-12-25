@@ -28,7 +28,9 @@ import {
 
 import { AuthUser } from '../auth/decorators/auth-user.decorator';
 import { DecodedTokenDto } from '../tokens/dto/decode-token.dto';
+import { ConfirmContractService } from './confirm-contract.service';
 import { ContractsService } from './contracts.service';
+import { ConfirmContractDto } from './dto/confirm-contract.dto';
 import { EventAnalyticsService } from '../events/analytics/event-analytics.service';
 import { TrackContractActionDto } from '../events/analytics/dto/track-contract-action.dto';
 import { AddItemDto } from './dto/add-item.dto';
@@ -67,6 +69,7 @@ export class ContractsController {
     private readonly contractsPreparationProfileService: ContractsPreparationProfileService,
     private readonly prepProfileUploadsService: PrepProfileUploadsService,
     private readonly eventAnalyticsService: EventAnalyticsService,
+    private readonly confirmContractService: ConfirmContractService,
   ) {}
 
   @Post()
@@ -77,6 +80,19 @@ export class ContractsController {
     dto: CreateContractFromSlotsDto,
   ): Promise<ContractDto> {
     return await this.contractsService.createContract(dto);
+  }
+
+  @Post('confirm')
+  @ApiOperation({
+    summary: 'Sell an offer: contract, first payment and booking at once',
+  })
+  @ApiBody({ type: ConfirmContractDto })
+  @ApiOkResponse({ type: ContractDto })
+  async confirm(
+    @Body(new ValidationPipe({ transform: true, whitelist: true }))
+    dto: ConfirmContractDto,
+  ): Promise<ContractDto> {
+    return await this.confirmContractService.confirm(dto);
   }
 
   @Get()
@@ -263,12 +279,12 @@ export class ContractsController {
   @Post(':id/items')
   @ApiBody({ type: AddItemDto })
   @ApiOkResponse({ type: ContractDetailDto })
-  addItem(
+  async addItem(
     @Param('id') id: string,
     @Body(new ValidationPipe({ transform: true, whitelist: true }))
     dto: AddItemDto,
-  ): void {
-    this.contractsService.addItem(Number(id), dto);
+  ): Promise<void> {
+    await this.contractsService.addItem(Number(id), dto);
   }
 
   @Patch(':id/items/:itemId')

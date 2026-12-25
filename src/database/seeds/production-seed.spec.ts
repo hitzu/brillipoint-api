@@ -213,6 +213,16 @@ describe('production seed policy', () => {
     expect(sanitizeRow('event_themes', row, context)).toEqual(row);
   });
 
+  it('drops the quote reference because quotes are not copied', () => {
+    const sanitized = sanitizeRow(
+      'contracts',
+      { id: 7, origin: 'quoter', quote_id: 3 },
+      context,
+    );
+
+    expect(sanitized).toMatchObject({ origin: 'quoter', quote_id: null });
+  });
+
   it('deterministically anonymizes users and replaces credentials', () => {
     const row = {
       id: 42,

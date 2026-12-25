@@ -1,0 +1,30 @@
+meta {
+  name: create rule
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{base_url}}/operational-rules/rules
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "title": "Entrega a adultos",
+    "content": "Los fotollaveros se entregan a una persona adulta",
+    "categoryId": 1,
+    "modality": "specific",
+    "productIds": [1]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
