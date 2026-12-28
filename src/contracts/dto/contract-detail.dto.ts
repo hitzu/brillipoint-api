@@ -68,6 +68,6 @@ export class ContractDetailDto {
   @Type(() => ContractBookingSummaryDto)
   bookings!: ContractBookingSummaryDto[];
 
-  /** Public link of a quoter contract only; older contracts never carry it. */
+  /** Quoter contracts only; older contracts never carry it. */
   sale?: ContractSaleDto;
 }

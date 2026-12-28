@@ -32,6 +32,14 @@ tests {
     expect(entry.bookings).to.be.an("array").with.lengthOf(1);
     expect(entry.bookings[0].id).to.equal(Number(bru.getVar("v4_booking_id")));
   });
+
+  test("is ordered by the event booking date, undated contracts last", function () {
+    const dates = res.getBody().map(function (c) {
+      const event = c.bookings.find(function (b) { return b.purpose === "event"; });
+      return event ? event.eventDate : "9999-12-31";
+    });
+    expect(dates).to.deep.equal(dates.slice().sort());
+  });
 }
 
 settings {

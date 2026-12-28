@@ -19,6 +19,7 @@ import { toPublicItem } from '../quoter/quote.presenter';
 import { QuotesService } from '../quoter/quotes.service';
 import { Payment } from '../payments/entities/payment.entity';
 import { Booking } from '../bookings/entities/booking.entity';
+import { BOOKING_PURPOSE } from '../bookings/constants/booking_purpose.enum';
 import { Contract } from './entities/contract.entity';
 import { AddExtraDto } from './dto/add-extra.dto';
 import { AddItemDto } from './dto/add-item.dto';
@@ -735,7 +736,7 @@ export class ContractsService {
   async getDetail(contractId: number): Promise<ContractDetailDto> {
     const contract = await this.contractsRepository.findOne({
       where: { id: contractId },
-      relations: ['slot', 'contractSlots', 'contractSlots.slot'],
+      relations: ['slot', 'contractSlots', 'contractSlots.slot', 'event'],
     });
     if (!contract) {
       throw new NotFoundException('Contract not found');
@@ -760,10 +761,10 @@ export class ContractsService {
       cancelledSale ? 0 : this.sumPayments(contractId),
       this.findBookingsByContractId(contractId, cancelledSale),
     ]);
-    return plainToInstance(
+    const detail = plainToInstance(
       ContractDetailDto,
       {
-        contract,
+        contract: { ...contract, eventToken: contract.event?.token ?? null },
         slot: contract.slot,
         contractSlots: contract.contractSlots,
         items: items.map((item) => this.withPackageDeliverables(item)),
@@ -775,6 +776,11 @@ export class ContractsService {
       },
       { excludeExtraneousValues: true },
     );
+
+    if (contract.origin === CONTRACT_ORIGIN.QUOTER) {
+      detail.sale = await this.describeSoldItems(contract);
+    }
+    return detail;
   }
 
   async listPayments(contractId: number): Promise<PaymentDto[]> {
@@ -1018,23 +1024,9 @@ export class ContractsService {
   async list(query?: ListContractsQueryDto): Promise<ContractDto[]> {
     const qb = this.contractsRepository
       .createQueryBuilder('contract')
-      .leftJoinAndSelect('contract.slot', 'legacySlot')
       .leftJoinAndSelect('contract.contractSlots', 'cs')
       .leftJoinAndSelect('cs.slot', 'eventSlot')
-      .leftJoinAndSelect('contract.event', 'event')
-      .leftJoin(
-        'contract_slots',
-        'csEvent',
-        `csEvent.contract_id = contract.id
-         AND csEvent.purpose = :eventPurpose
-         AND csEvent.deleted_at IS NULL`,
-        { eventPurpose: CONTRACT_SLOT_PURPOSE.EVENT },
-      )
-      .leftJoin(
-        'slots',
-        'eventDateSlot',
-        'eventDateSlot.id = csEvent.slot_id AND eventDateSlot.deleted_at IS NULL',
-      );
+      .leftJoinAndSelect('contract.event', 'event');
 
     if (!query?.includeFinalized) {
       qb.andWhere('contract.status != :finalized', {
@@ -1046,22 +1038,24 @@ export class ContractsService {
       qb.andWhere('event.id IS NULL');
     }
 
-    const contracts = await qb
-      .orderBy(
-        "COALESCE(eventDateSlot.event_date, legacySlot.event_date, '9999-12-31')",
-        'ASC',
-      )
-      .getMany();
+    const contracts = await qb.orderBy('contract.id', 'ASC').getMany();
 
     const bookingsByContractId =
       await this.findBookingsByContractIds(contracts);
 
-    const contractsWithEventToken = contracts.map((c) => ({
-      ...c,
-      eventToken: c.event?.token ?? null,
-      bookings: bookingsByContractId.get(c.id) ?? [],
-    }));
-    return plainToInstance(ContractDto, contractsWithEventToken, {
+    // Only the event booking dates a contract: other appointments and legacy
+    // slots do not count. Undated contracts go last.
+    const eventDate = ({ bookings }: { bookings: Booking[] }) =>
+      bookings.find(({ purpose }) => purpose === BOOKING_PURPOSE.EVENT)
+        ?.eventDate ?? '9999-12-31';
+    const sorted = contracts
+      .map((c) => ({
+        ...c,
+        eventToken: c.event?.token ?? null,
+        bookings: bookingsByContractId.get(c.id) ?? [],
+      }))
+      .sort((a, b) => eventDate(a).localeCompare(eventDate(b)));
+    return plainToInstance(ContractDto, sorted, {
       excludeExtraneousValues: true,
     });
   }

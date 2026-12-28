@@ -375,6 +375,43 @@ describe('quoter contract lifecycle', () => {
     );
   });
 
+  describe('team view', () => {
+    it('shows the same sold items as the public link', async () => {
+      const id = await sell();
+      const { token } = await ds
+        .getRepository(Contract)
+        .findOneByOrFail({ id });
+
+      const { sale } = await contracts.getDetail(id);
+
+      expect(sale?.items).toHaveLength(1);
+      expect(sale).toEqual((await contracts.getDetailByToken(token)).sale);
+    });
+
+    it('adds no sale to older contracts', async () => {
+      const { id } = await legacy();
+
+      const detail = await contracts.getDetail(id);
+
+      expect(detail.sale).toBeUndefined();
+    });
+
+    it('keeps a cancelled sale in the place of the date it had', async () => {
+      const cancelled = await sell();
+      await contracts.cancel(cancelled);
+      const later = await legacy();
+      await new BookingFactory(ds).create({
+        contractId: later.id,
+        purpose: BOOKING_PURPOSE.EVENT,
+        eventDate: '2027-06-01',
+      });
+
+      const list = await contracts.list();
+
+      expect(list.map(({ id }) => id)).toEqual([cancelled, later.id]);
+    });
+  });
+
   describe('public link', () => {
     const rules = () =>
       new OperationalRulesService(

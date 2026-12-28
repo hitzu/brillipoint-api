@@ -40,6 +40,13 @@ tests {
     expect(body.extras).to.be.an("array").with.lengthOf(1);
     expect(body.contractSlots).to.be.an("array");
   });
+
+  test("tells whether the contract already has an event, and adds no sale to older contracts", function () {
+    const body = res.getBody();
+    expect(body.contract).to.have.property("eventToken");
+    expect(body.contract.eventToken).to.equal(null);
+    expect(body).to.not.have.property("sale");
+  });
 }
 
 settings {

@@ -59,6 +59,7 @@ import { ContractSlot } from './entities/contract-slot.entity';
 import { Event } from '../events/entities/event.entity';
 import { EventFactory } from '../../test/factories/events/event.factory';
 import { EXTRA_STATUS } from '../extras/types/extras-status.types';
+import { BOOKING_PURPOSE } from '../bookings/constants/booking_purpose.enum';
 import { Booking } from '../bookings/entities/booking.entity';
 import { BOOKING_STATUS } from '../bookings/constants/booking_status.enum';
 import { BookingFactory } from '../../test/factories/bookings/booking.factory';
@@ -347,6 +348,84 @@ describe('ContractsService', () => {
       expect(foundB?.bookings.map((b) => b.id).sort()).toEqual(
         [bookingB1.id, bookingB2.id].sort(),
       );
+    });
+
+    describe('order by event date', () => {
+      const contractWith = async (sku: string, slotDate?: string) => {
+        const user = await userFactory.create();
+        const slot = slotDate
+          ? await slotFactory.create({
+              status: SLOT_STATUS.RESERVED,
+              period: SLOT_PERIOD.AM_BLOCK,
+              eventDate: slotDate,
+            })
+          : undefined;
+        return contractsRepo.save(
+          contractsRepo.create({
+            userId: user.id,
+            sku,
+            token: `token-${sku}`,
+            status: CONTRACT_STATUS.CONFIRMED,
+            slot,
+          }),
+        );
+      };
+      const book = (
+        contractId: number,
+        eventDate: string,
+        purpose = BOOKING_PURPOSE.EVENT,
+      ) =>
+        bookingFactory.create({
+          contractId,
+          purpose,
+          eventDate,
+          serviceStartsAt: new Date(`${eventDate}T16:00:00.000Z`),
+          serviceEndsAt: new Date(`${eventDate}T20:00:00.000Z`),
+        });
+      const listedSkus = async () =>
+        (await service.list()).map(({ sku }) => sku);
+
+      it('should sort chronologically by the event booking across years', async () => {
+        // Arrange
+        const later = await contractWith('LATER');
+        const sooner = await contractWith('SOONER');
+        await book(later.id, '2031-01-10');
+        await book(sooner.id, '2030-12-20');
+
+        // Act
+        const skus = await listedSkus();
+
+        // Assert
+        expect(skus).toEqual(['SOONER', 'LATER']);
+      });
+
+      it('should place a contract that only has a legacy slot last', async () => {
+        // Arrange
+        await contractWith('SLOT-ONLY', '2030-01-01');
+        const booked = await contractWith('BOOKED');
+        await book(booked.id, '2031-05-01');
+
+        // Act
+        const skus = await listedSkus();
+
+        // Assert
+        expect(skus).toEqual(['BOOKED', 'SLOT-ONLY']);
+      });
+
+      it('should ignore the date of any other appointment', async () => {
+        // Arrange
+        const withTrial = await contractWith('WITH-TRIAL');
+        const other = await contractWith('OTHER');
+        await book(withTrial.id, '2030-01-05', BOOKING_PURPOSE.TRIAL_HAIR);
+        await book(withTrial.id, '2030-06-01');
+        await book(other.id, '2030-03-01');
+
+        // Act
+        const skus = await listedSkus();
+
+        // Assert
+        expect(skus).toEqual(['OTHER', 'WITH-TRIAL']);
+      });
     });
   });
 
@@ -1550,6 +1629,45 @@ describe('ContractsService', () => {
       ]);
     });
 
+    it('should return the event token of the contract', async () => {
+      // Arrange
+      const user = await userFactory.create();
+      const contract = await contractsRepo.save(
+        contractsRepo.create({
+          userId: user.id,
+          sku: 'SKU-DETAIL-EVENT',
+          token: 'detail-token-event',
+          status: CONTRACT_STATUS.CONFIRMED,
+        }),
+      );
+      const event = await eventFactory.create({ contractId: contract.id });
+
+      // Act
+      const detail = await service.getDetail(contract.id);
+
+      // Assert
+      expect(detail.contract.eventToken).toBe(event.token);
+    });
+
+    it('should return a null event token when the contract has no event', async () => {
+      // Arrange
+      const user = await userFactory.create();
+      const contract = await contractsRepo.save(
+        contractsRepo.create({
+          userId: user.id,
+          sku: 'SKU-DETAIL-NO-EVENT',
+          token: 'detail-token-no-event',
+          status: CONTRACT_STATUS.CONFIRMED,
+        }),
+      );
+
+      // Act
+      const detail = await service.getDetail(contract.id);
+
+      // Assert
+      expect(detail.contract.eventToken).toBeNull();
+    });
+
     it('should throw if contract is not found', async () => {
       await expect(service.getDetail(999999)).rejects.toBeInstanceOf(
         NotFoundException,
@@ -1793,6 +1911,26 @@ describe('ContractsService', () => {
   });
 
   describe('getDetailByToken', () => {
+    it('should not expose the event token on the public link', async () => {
+      // Arrange
+      const user = await userFactory.create();
+      const contract = await contractsRepo.save(
+        contractsRepo.create({
+          userId: user.id,
+          sku: 'SKU-PUBLIC-EVENT',
+          token: 'public-token-event',
+          status: CONTRACT_STATUS.CONFIRMED,
+        }),
+      );
+      await eventFactory.create({ contractId: contract.id });
+
+      // Act
+      const detail = await service.getDetailByToken(contract.token);
+
+      // Assert
+      expect(detail.contract.eventToken).toBeUndefined();
+    });
+
     const arrangePackageWithProducts = async () => {
       const user = await userFactory.create();
       const brand = await brandFactory.create();
