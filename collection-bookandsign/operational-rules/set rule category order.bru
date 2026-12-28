@@ -1,0 +1,32 @@
+meta {
+  name: set rule category order
+  type: http
+  seq: 18
+}
+
+put {
+  url: {{base_url}}/operational-rules/categories/order
+  body: json
+  auth: inherit
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "categoryIds": [2, 1]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  Send every category, active or not, exactly once and in the new order.
+  A missing, unknown or repeated category returns 400 RULE_CATEGORY_ORDER_INVALID
+  and saves nothing. Returns the categories in the saved order.
+}

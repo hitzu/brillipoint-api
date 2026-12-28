@@ -22,6 +22,7 @@ import { RuleCategory } from '../operational-rules/entities/rule-category.entity
 import { RuleService } from '../operational-rules/entities/rule-service.entity';
 import { OperationalRulesResolver } from '../operational-rules/operational-rules.resolver';
 import { OperationalRulesService } from '../operational-rules/operational-rules.service';
+import { RuleCategoriesService } from '../operational-rules/rule-categories.service';
 import { Package } from '../packages/entities/package.entity';
 import { Payment } from '../payments/entities/payment.entity';
 import { PaymentsService } from '../payments/payments.service';
@@ -135,7 +136,9 @@ describe('quoter contract lifecycle', () => {
       const gate = ds.createQueryRunner();
       await gate.connect();
       await gate.startTransaction();
-      const [{ pid: gatePid }] = await gate.query('SELECT pg_backend_pid() AS pid');
+      const [{ pid: gatePid }] = await gate.query(
+        'SELECT pg_backend_pid() AS pid',
+      );
       await gate.query('SELECT id FROM contracts WHERE id = $1 FOR UPDATE', [
         contract.id,
       ]);
@@ -211,7 +214,9 @@ describe('quoter contract lifecycle', () => {
         total: 4150,
       });
       await new BookingFactory(ds).create({ contractId: contract.id });
-      await new PaymentFactory(ds).createForContract(contract, { amount: 1000 });
+      await new PaymentFactory(ds).createForContract(contract, {
+        amount: 1000,
+      });
 
       // Act
       const detail = await contracts.finalize(contract.id, userId);
@@ -435,6 +440,42 @@ describe('quoter contract lifecycle', () => {
       expect((await contracts.getDetailByToken(token)).contract.total).toBe(
         4150,
       );
+    });
+
+    it('lists the rules in the category order of the quote', async () => {
+      await serviceRule();
+      const categories = new RuleCategoriesService(
+        ds.getRepository(RuleCategory),
+      );
+      const [{ id: general }] = await categories.findAll();
+      const { id: payments } = await categories.create({ name: 'Pagos' });
+      await rules().create({
+        title: 'Anticipo',
+        content: 'Se paga al reservar',
+        categoryId: payments,
+        modality: 'specific',
+        serviceIds: [serviceId],
+      });
+      await categories.reorder([payments, general]);
+      const quote = await quotes.create({
+        brandId: brand.id,
+        customerName: 'Luis Pérez',
+        customerPhone: '5598765432',
+        eventDate: '2027-04-10',
+        items: [{ serviceId, quantity: 1, unitPrice: 4000 }],
+      });
+      const titles = (list: { title: string }[]) =>
+        list.map(({ title }) => title);
+      const quoted = (await quotes.findPublic(quote.token)) as {
+        rules: { title: string }[];
+      };
+
+      const { sale } = await contracts.getDetailByToken(
+        await tokenOf(await sell()),
+      );
+
+      expect(titles(quoted.rules)).toEqual(['Anticipo', 'Espacio']);
+      expect(titles(sale!.rules)).toEqual(titles(quoted.rules));
     });
 
     it('keeps the link and the brand of the quote it came from', async () => {

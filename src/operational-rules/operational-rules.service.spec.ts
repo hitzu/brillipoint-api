@@ -101,11 +101,68 @@ describe('Operational rules library', () => {
     await categories.update(category.id, { name: 'Montaje', active: false });
 
     expect(await categories.findAll()).toEqual([
-      { id: category.id, name: 'Montaje', active: false },
+      { id: category.id, name: 'Montaje', active: false, sortOrder: 1 },
     ]);
     await expect(categories.update(999, { name: 'x' })).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  describe('category order', () => {
+    const invalidOrder = new BadRequestException(
+      EXCEPTION_RESPONSE.RULE_CATEGORY_ORDER_INVALID,
+    );
+    const createThree = async () => {
+      const ids: number[] = [];
+      for (const name of ['Trato', 'Pagos', 'Montaje']) {
+        ids.push((await categories.create({ name })).id);
+      }
+      return ids;
+    };
+    const order = async () => (await categories.findAll()).map(({ id }) => id);
+
+    it('saves the whole list in the given order', async () => {
+      const [treatment, payments, setup] = await createThree();
+
+      const saved = await categories.reorder([payments, setup, treatment]);
+
+      expect(saved.map(({ id }) => id)).toEqual([payments, setup, treatment]);
+      expect(await order()).toEqual([payments, setup, treatment]);
+    });
+
+    it('adds a new category at the end', async () => {
+      const [treatment, payments, setup] = await createThree();
+      await categories.reorder([setup, payments, treatment]);
+
+      const added = await categories.create({ name: 'Acceso' });
+
+      expect(await order()).toEqual([setup, payments, treatment, added.id]);
+    });
+
+    it('keeps the place when renaming, deactivating or reactivating', async () => {
+      const [treatment, payments, setup] = await createThree();
+      const expected = [payments, treatment, setup];
+      await categories.reorder(expected);
+
+      await categories.update(payments, { name: 'Zeta' });
+      expect(await order()).toEqual(expected);
+      await categories.update(payments, { active: false });
+      expect(await order()).toEqual(expected);
+      await categories.update(payments, { active: true });
+      expect(await order()).toEqual(expected);
+    });
+
+    it.each([
+      ['missing', ([a, b]: number[]) => [b, a]],
+      ['extra', ([a, b, c]: number[]) => [c, b, a, 999_999]],
+      ['unknown', ([a, b]: number[]) => [b, a, 999_999]],
+      ['repeated', ([a, b]: number[]) => [b, a, a]],
+    ])('rejects a list with %s categories', async (_, list) => {
+      const ids = await createThree();
+
+      await expect(categories.reorder(list(ids))).rejects.toThrow(invalidOrder);
+      expect(await order()).toEqual(ids);
+    });
   });
 
   it('stores absent or blank example and summary as null, independently', async () => {

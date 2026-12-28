@@ -15,6 +15,7 @@ import { RuleCategoriesService } from './rule-categories.service';
 describe('OperationalRulesResolver', () => {
   let resolver: OperationalRulesResolver;
   let rules: OperationalRulesService;
+  let categories: RuleCategoriesService;
   let categoryId: number;
   let lusso: number;
   let other: number;
@@ -31,7 +32,7 @@ describe('OperationalRulesResolver', () => {
       TestDataSource.getRepository(OperationalRule),
       TestDataSource.getRepository(RuleService),
     );
-    const categories = new RuleCategoriesService(
+    categories = new RuleCategoriesService(
       TestDataSource.getRepository(RuleCategory),
     );
     const products = new CatalogProductsService(
@@ -100,6 +101,48 @@ describe('OperationalRulesResolver', () => {
       'summary',
       'title',
     ]);
+  });
+
+  it('groups by category order, keeping the level order inside each one', async () => {
+    const payments = (await categories.create({ name: 'Pagos' })).id;
+    await rule('Treatment global');
+    await rule('Treatment product', { productIds: [keychains] });
+    await rule('Payment product', {
+      productIds: [keychains],
+      categoryId: payments,
+    });
+    await rule('Payment service', {
+      serviceIds: [photobooth],
+      categoryId: payments,
+    });
+    await rule('Payment brand', { brandIds: [lusso], categoryId: payments });
+    await rule('Payment global', {
+      modality: 'global',
+      categoryId: payments,
+    });
+    const composition = {
+      brandId: lusso,
+      serviceIds: [photobooth],
+      productIds: [keychains],
+    };
+    const treatment = ['Treatment global', 'Treatment product'];
+    const payment = [
+      'Payment global',
+      'Payment brand',
+      'Payment service',
+      'Payment product',
+    ];
+
+    expect(await titles(composition)).toEqual([...treatment, ...payment]);
+
+    await categories.reorder([payments, categoryId]);
+
+    const result = await resolver.resolve(composition);
+    expect(result.map(({ title }) => title)).toEqual([
+      ...payment,
+      ...treatment,
+    ]);
+    expect(result.map(({ number }) => number)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('excludes other brands and absent services or products', async () => {

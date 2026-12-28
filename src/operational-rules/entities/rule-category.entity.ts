@@ -9,4 +9,7 @@ export class RuleCategory extends BaseTimeEntity {
 
   @Column('boolean', { default: true })
   active: boolean = true;
+
+  @Column('integer', { name: 'sort_order', default: 0 })
+  sortOrder!: number;
 }

@@ -33,7 +33,12 @@ export class OperationalRulesResolver {
   }: PreviewOperationalRulesDto): Promise<ApplicableRule[]> {
     const rules = await this.rulesRepository.find({
       where: { active: true },
-      relations: { brands: true, services: true, products: true },
+      relations: {
+        category: true,
+        brands: true,
+        services: true,
+        products: true,
+      },
       order: { id: 'ASC' },
     });
     // Ordered from the most general level to the most specific one.
@@ -47,13 +52,19 @@ export class OperationalRulesResolver {
         !!rule.products?.some((item) => productIds.includes(item.productId)),
     ];
 
+    // Category first, then level. The id keeps tied categories from mixing.
     return rules
       .map((rule) => ({
         rule,
         level: levels.findIndex((applies) => applies(rule)),
       }))
       .filter(({ level }) => level >= 0)
-      .sort((a, b) => a.level - b.level)
+      .sort(
+        (a, b) =>
+          a.rule.category!.sortOrder - b.rule.category!.sortOrder ||
+          a.rule.categoryId - b.rule.categoryId ||
+          a.level - b.level,
+      )
       .map(({ rule: { id, title, content, example, summary } }, index) => ({
         number: index + 1,
         id,

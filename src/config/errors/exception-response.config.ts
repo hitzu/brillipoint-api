@@ -70,6 +70,7 @@ enum ErrorMessages {
   CONTRACT_CANCELLED = 'CONTRACT_CANCELLED',
   QUOTE_SCHEDULE_MISMATCH = 'QUOTE_SCHEDULE_MISMATCH',
   QUOTE_TEMPLATE_PROMOTION_INVALID = 'QUOTE_TEMPLATE_PROMOTION_INVALID',
+  RULE_CATEGORY_ORDER_INVALID = 'RULE_CATEGORY_ORDER_INVALID',
 }
 
 export const EXCEPTION_RESPONSE: Record<
@@ -365,5 +366,9 @@ export const EXCEPTION_RESPONSE: Record<
   [ErrorMessages.QUOTE_TEMPLATE_PROMOTION_INVALID]: {
     code: 74,
     message: 'gift units are required only for gift promotions',
+  },
+  [ErrorMessages.RULE_CATEGORY_ORDER_INVALID]: {
+    code: 75,
+    message: 'the order must list every rule category exactly once',
   },
 };

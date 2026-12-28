@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CreateOperationalRuleDto } from './dto/create-operational-rule.dto';
 import {
   CreateRuleCategoryDto,
+  ReorderRuleCategoriesDto,
   UpdateRuleCategoryDto,
 } from './dto/rule-category.dto';
 import { CreateRuleGroupDto, UpdateRuleGroupDto } from './dto/rule-group.dto';
@@ -42,6 +43,12 @@ export class RuleCategoriesController {
   @ApiOperation({ summary: 'List categories' })
   findAll() {
     return this.categories.findAll();
+  }
+
+  @Put('order')
+  @ApiOperation({ summary: 'Replace the order of every rule category' })
+  reorder(@Body() dto: ReorderRuleCategoriesDto) {
+    return this.categories.reorder(dto.categoryIds);
   }
 
   @Patch(':id')

@@ -1,5 +1,12 @@
 import { Expose } from 'class-transformer';
-import { IsBoolean, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
+import {
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 
 export class RuleCategoryDto {
   @Expose()
@@ -10,6 +17,15 @@ export class RuleCategoryDto {
 
   @Expose()
   active!: boolean;
+
+  @Expose()
+  sortOrder!: number;
+}
+
+export class ReorderRuleCategoriesDto {
+  @IsArray()
+  @IsInt({ each: true })
+  categoryIds!: number[];
 }
 
 export class CreateRuleCategoryDto {
