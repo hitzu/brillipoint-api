@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   ValidateIf,
   Max,
   Min,
@@ -20,6 +21,16 @@ import { GALLERY_VISIBILITY } from '../constants/gallery_visibility.enum';
 import { IsThemeOverrides } from '../theme/validate-theme-overrides';
 
 export class UpdateEventDto {
+  @ApiPropertyOptional({
+    type: String,
+    description:
+      'Event key, unique ignoring case and surrounding spaces. Stored without surrounding spaces.',
+  })
+  @ValidateIf((dto: UpdateEventDto) => dto.key !== undefined)
+  @IsString()
+  @Matches(/\S/, { message: 'key should not be empty' })
+  key?: string;
+
   @ApiPropertyOptional({
     type: Number,
     description: 'Event type id',
@@ -101,11 +112,12 @@ export class UpdateEventDto {
 
   @ApiPropertyOptional({
     type: String,
-    description: 'Persona delegada',
+    description: 'Persona delegada; `null` removes it.',
+    nullable: true,
   })
   @IsString()
   @IsOptional()
-  delegateName?: string;
+  delegateName?: string | null;
 
   @ApiPropertyOptional({
     type: Number,

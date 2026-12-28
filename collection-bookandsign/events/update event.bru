@@ -16,6 +16,7 @@ headers {
 
 body:json {
   {
+    "key": "sinai-y-eduardo",
     "photoCount": 4
   }
 }
@@ -30,6 +31,10 @@ settings {
 }
 
 docs {
+  `key` is optional and follows the same rule as on create: 409 (code 32) when
+  another event already uses it, ignoring case and surrounding spaces.
+  Send `null` in `eventThemeId` or `delegateName` to remove them.
+
   Deprecated fields removed from this example body:
   venueName, serviceTypeId, serviceStartsAt, serviceEndsAt, printTemplate,
   printTemplates (see the `events` folder docs). v1 still accepts them —

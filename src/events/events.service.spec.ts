@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
   UnprocessableEntityException,
+  ValidationPipe,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
@@ -203,6 +204,91 @@ describe('EventsService', () => {
       ).rejects.toEqual(
         new ConflictException(EXCEPTION_RESPONSE.EVENT_KEY_ALREADY_EXISTS),
       );
+    });
+
+    it.each([
+      ['casing', 'MARIANA-y-Luis'],
+      ['surrounding spaces', '  mariana-y-luis  '],
+    ])('should reject a key that only differs in %s', async (_case, key) => {
+      // Arrange
+      await eventFactory.create({ key: 'mariana-y-luis' });
+      const contract = await new ContractFactory(TestDataSource).create();
+      const eventType = await new EventTypeFactory(TestDataSource).create();
+
+      // Act
+      const create = service.create({
+        contractId: contract.id,
+        eventTypeId: eventType.id,
+        key,
+      });
+
+      // Assert
+      await expect(create).rejects.toEqual(
+        new ConflictException(EXCEPTION_RESPONSE.EVENT_KEY_ALREADY_EXISTS),
+      );
+      expect(
+        await TestDataSource.getRepository(Event).countBy({ contractId: contract.id }),
+      ).toBe(0);
+    });
+
+    it('should store the key without surrounding spaces, keeping its casing', async () => {
+      // Arrange
+      const contract = await new ContractFactory(TestDataSource).create();
+      const eventType = await new EventTypeFactory(TestDataSource).create();
+
+      // Act
+      const result = await service.create({
+        contractId: contract.id,
+        eventTypeId: eventType.id,
+        key: '  Mariana-y-Luis ',
+      });
+
+      // Assert
+      expect(result.key).toBe('Mariana-y-Luis');
+      const persisted = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: result.id,
+      });
+      expect(persisted.key).toBe('Mariana-y-Luis');
+    });
+
+    it.each([
+      ['public when chosen', { galleryVisibility: GALLERY_VISIBILITY.PUBLIC }, GALLERY_VISIBILITY.PUBLIC],
+      ['private when absent', {}, GALLERY_VISIBILITY.PRIVATE],
+    ])('should save the gallery visibility as %s', async (_case, input, expected) => {
+      // Arrange
+      const contract = await new ContractFactory(TestDataSource).create();
+      const eventType = await new EventTypeFactory(TestDataSource).create();
+
+      // Act
+      const result = await service.create({
+        contractId: contract.id,
+        eventTypeId: eventType.id,
+        key: 'visibility-on-create',
+        ...input,
+      });
+
+      // Assert
+      const persisted = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: result.id,
+      });
+      expect(persisted.galleryVisibility).toBe(expected);
+    });
+
+    it.each([
+      ['key', { key: '   ' }],
+      ['galleryVisibility', { galleryVisibility: null }],
+      ['galleryVisibility', { galleryVisibility: 'hidden' }],
+    ])('should reject an invalid %s', async (property, input) => {
+      const dto = plainToInstance(CreateEventDto, {
+        contractId: 1,
+        eventTypeId: 1,
+        key: 'valid-key',
+        ...input,
+      });
+
+      const errors = await validate(dto);
+
+      expect(errors.map((error) => error.property)).toEqual([property]);
     });
 
     it('should throw ConflictException when contract already has an event', async () => {
@@ -1106,6 +1192,121 @@ describe('EventsService', () => {
 
       // Assert
       expect(reloaded.galleryStatus).toBe(GALLERY_STATUS.AUTO);
+    });
+  });
+
+  describe('update key', () => {
+    it('should save the new key without surrounding spaces', async () => {
+      // Arrange
+      const event = await eventFactory.create({ key: 'marina-y-luis' });
+
+      // Act
+      const result = await service.update(event.id, { key: ' mariana-y-luis ' });
+
+      // Assert
+      expect(result.key).toBe('mariana-y-luis');
+      const reloaded = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: event.id,
+      });
+      expect(reloaded.key).toBe('mariana-y-luis');
+      expect(reloaded.token).toBe(event.token);
+    });
+
+    it.each(['mariana-y-luis', 'MARIANA-y-Luis', '  mariana-y-luis '])(
+      'should reject the key of another event: "%s"',
+      async (key) => {
+        // Arrange
+        await eventFactory.create({ key: 'mariana-y-luis' });
+        const event = await eventFactory.create({ key: 'other-key' });
+
+        // Act
+        const update = service.update(event.id, { key, albumPhrase: 'New phrase' });
+
+        // Assert
+        await expect(update).rejects.toEqual(
+          new ConflictException(EXCEPTION_RESPONSE.EVENT_KEY_ALREADY_EXISTS),
+        );
+        const reloaded = await TestDataSource.getRepository(Event).findOneByOrFail({
+          id: event.id,
+        });
+        expect(reloaded.key).toBe('other-key');
+        expect(reloaded.albumPhrase).toBe(event.albumPhrase);
+      },
+    );
+
+    it('should reject the key of an older event stored with surrounding spaces', async () => {
+      await eventFactory.create({ key: ' mariana-y-luis ' });
+      const event = await eventFactory.create({ key: 'other-key' });
+
+      await expect(service.update(event.id, { key: 'mariana-y-luis' })).rejects.toEqual(
+        new ConflictException(EXCEPTION_RESPONSE.EVENT_KEY_ALREADY_EXISTS),
+      );
+    });
+
+    it('should accept its own key with another casing', async () => {
+      const event = await eventFactory.create({ key: 'mariana-y-luis' });
+
+      const result = await service.update(event.id, { key: 'Mariana-y-Luis' });
+
+      expect(result.key).toBe('Mariana-y-Luis');
+    });
+
+    it('should accept an unchanged key that already collides with another event', async () => {
+      // Arrange: keys saved before the case-insensitive rule existed.
+      await eventFactory.create({ key: 'Boda' });
+      const event = await eventFactory.create({ key: 'boda' });
+
+      // Act
+      const result = await service.update(event.id, { key: 'boda', albumPhrase: 'New phrase' });
+
+      // Assert
+      expect(result.albumPhrase).toBe('New phrase');
+    });
+
+    it('should keep the key when the update does not mention it', async () => {
+      const event = await eventFactory.create({ key: 'mariana-y-luis' });
+
+      const result = await service.update(event.id, { albumPhrase: 'New phrase' });
+
+      expect(result.key).toBe('mariana-y-luis');
+    });
+
+    it.each([[null], ['   ']])('should reject %j as key', async (key) => {
+      const errors = await validate(plainToInstance(UpdateEventDto, { key }));
+
+      expect(errors.map((error) => error.property)).toEqual(['key']);
+    });
+
+    it('should keep the key through the whitelist of the validation pipe', async () => {
+      const pipe = new ValidationPipe({ transform: true, whitelist: true });
+
+      const dto: UpdateEventDto = await pipe.transform(
+        { key: 'mariana-y-luis' },
+        { type: 'body', metatype: UpdateEventDto },
+      );
+
+      expect(dto.key).toBe('mariana-y-luis');
+    });
+  });
+
+  describe('clearing optional fields', () => {
+    it('should remove the theme and the contact when null is sent', async () => {
+      // Arrange
+      const preset = await eventThemeFactory.create();
+      const event = await eventFactory.create({
+        eventThemeId: preset.id,
+        delegateName: 'Contacto',
+      });
+
+      // Act
+      await service.update(event.id, { eventThemeId: null, delegateName: null });
+
+      // Assert
+      const reloaded = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: event.id,
+      });
+      expect(reloaded.eventThemeId).toBeNull();
+      expect(reloaded.delegateName).toBeNull();
     });
   });
 

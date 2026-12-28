@@ -17,7 +17,8 @@ headers {
 body:json {
   {
     "contractId": {{contract_id}},
-    "key": "20",
+    "key": "sinai-y-eduardo",
+    "galleryVisibility": "private",
     "eventTypeId": 1,
     "honoreesNames": "Sinai y Eduardo",
     "albumPhrase": "Nuestro para siempre comienza hoy",
@@ -33,6 +34,10 @@ settings {
 }
 
 docs {
+  `key` is stored without surrounding spaces. A key that only differs from
+  another one in case or surrounding spaces answers 409 (code 32).
+  `galleryVisibility` is optional: `private` (default) or `public`.
+
   Deprecated fields removed from this example body:
   serviceTypeId, venueName, serviceLocationUrl, serviceStartsAt,
   serviceEndsAt, printTemplates (see the `events` folder docs). v1 still

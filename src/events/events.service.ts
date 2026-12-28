@@ -56,10 +56,8 @@ export class EventsService {
         );
       }
 
-      const existing = await events.findOne({ where: { key: dto.key } });
-      if (existing) {
-        throw new ConflictException(EXCEPTION_RESPONSE.EVENT_KEY_ALREADY_EXISTS);
-      }
+      const key = dto.key.trim();
+      await this.assertKeyAvailable(events, key);
       const existingForContract = await events.findOne({
         where: { contractId: dto.contractId },
       });
@@ -70,7 +68,7 @@ export class EventsService {
       }
       const entity = events.create({
         contractId: dto.contractId,
-        key: dto.key,
+        key,
         token: randomUUID(),
         eventTypeId: dto.eventTypeId ?? null,
         serviceTypeId: dto.serviceTypeId ?? null,
@@ -81,6 +79,7 @@ export class EventsService {
         serviceStartsAt: dto.serviceStartsAt ?? null,
         serviceEndsAt: dto.serviceEndsAt ?? null,
         delegateName: dto.delegateName ?? null,
+        galleryVisibility: dto.galleryVisibility ?? GALLERY_VISIBILITY.PRIVATE,
         photoCount: dto.photoCount ?? 2,
         eventThemeId: dto.eventThemeId ?? null,
         printTemplate: dto.printTemplate ?? 'polaroid_2',
@@ -245,7 +244,13 @@ export class EventsService {
         );
       }
 
-      Object.assign(event, dto);
+      const key = dto.key?.trim() ?? event.key;
+      // An unchanged key is accepted even if an older event already collides with it.
+      if (key !== event.key) {
+        await this.assertKeyAvailable(events, key, id);
+      }
+
+      Object.assign(event, dto, { key });
       const saved = await events.save(event);
       return plainToInstance(EventResponseDto, saved, {
         excludeExtraneousValues: true,
@@ -254,9 +259,30 @@ export class EventsService {
 
     const changesTheme =
       dto.eventThemeId !== undefined || dto.themeOverrides !== undefined;
-    return changesTheme
+    // Key changes share the lock `create` holds, so two events cannot claim one key at once.
+    return changesTheme || dto.key !== undefined
       ? withThemeWriteLock(this.eventRepository.manager, updateWithManager)
       : updateWithManager(this.eventRepository.manager);
+  }
+
+  /**
+   * Keys are compared ignoring case and surrounding spaces, as `lookupByKey`
+   * does for guests; the unique index alone would let `Boda` and `boda` coexist.
+   */
+  private async assertKeyAvailable(
+    events: Repository<Event>,
+    key: string,
+    ownId?: number,
+  ): Promise<void> {
+    const query = events
+      .createQueryBuilder('event')
+      .where('LOWER(TRIM(event.key)) = LOWER(:key)', { key });
+    if (ownId !== undefined) {
+      query.andWhere('event.id != :ownId', { ownId });
+    }
+    if (await query.getExists()) {
+      throw new ConflictException(EXCEPTION_RESPONSE.EVENT_KEY_ALREADY_EXISTS);
+    }
   }
 
   async findOneByToken(token: string): Promise<Event> {

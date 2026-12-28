@@ -2,24 +2,42 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsDate,
+  IsEnum,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   Max,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import type { JsonValue } from './json-value';
+import { GALLERY_VISIBILITY } from '../constants/gallery_visibility.enum';
 
 export class CreateEventDto {
   @ApiProperty({ type: Number, description: 'Contract id' })
   @IsNumber()
   contractId!: number;
 
-  @ApiProperty({ type: String, description: 'Internal key (unique)' })
+  @ApiProperty({
+    type: String,
+    description:
+      'Event key, unique ignoring case and surrounding spaces. Stored without surrounding spaces.',
+  })
   @IsString()
+  @Matches(/\S/, { message: 'key should not be empty' })
   key!: string;
+
+  @ApiPropertyOptional({
+    enum: GALLERY_VISIBILITY,
+    default: GALLERY_VISIBILITY.PRIVATE,
+    description: 'Gallery visibility',
+  })
+  @ValidateIf((dto: CreateEventDto) => dto.galleryVisibility !== undefined)
+  @IsEnum(GALLERY_VISIBILITY)
+  galleryVisibility?: GALLERY_VISIBILITY;
 
   @ApiProperty({ type: Number, description: 'Event type id' })
   @IsNumber()
