@@ -81,6 +81,7 @@ export class EventsService {
         serviceStartsAt: dto.serviceStartsAt ?? null,
         serviceEndsAt: dto.serviceEndsAt ?? null,
         delegateName: dto.delegateName ?? null,
+        photoCount: dto.photoCount ?? 2,
         eventThemeId: dto.eventThemeId ?? null,
         printTemplate: dto.printTemplate ?? 'polaroid_2',
         printTemplates: dto.printTemplates ?? null,

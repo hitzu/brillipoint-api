@@ -167,6 +167,28 @@ describe('EventsService', () => {
       expect(result.contractId).toBe(contract.id);
     });
 
+    it.each([
+      ['the chosen number', { photoCount: 4 }, 4],
+      ['2 when no number is sent', {}, 2],
+      ['2 when null is sent', { photoCount: null as unknown as undefined }, 2],
+    ])('should save %s as photoCount', async (_case, input, expected) => {
+      const contract = await new ContractFactory(TestDataSource).create();
+      const eventType = await new EventTypeFactory(TestDataSource).create();
+
+      const result = await service.create({
+        eventTypeId: eventType.id,
+        contractId: contract.id,
+        key: 'photo-count-on-create',
+        ...input,
+      });
+
+      expect(result.photoCount).toBe(expected);
+      const persisted = await TestDataSource.getRepository(Event).findOneByOrFail({
+        id: result.id,
+      });
+      expect(persisted.photoCount).toBe(expected);
+    });
+
     it('should throw ConflictException when key already exists', async () => {
       const event = await eventFactory.create({ key: 'duplicate-key' });
       const eventTypeFactory = new EventTypeFactory(TestDataSource);
