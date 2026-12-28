@@ -71,6 +71,7 @@ enum ErrorMessages {
   QUOTE_SCHEDULE_MISMATCH = 'QUOTE_SCHEDULE_MISMATCH',
   QUOTE_TEMPLATE_PROMOTION_INVALID = 'QUOTE_TEMPLATE_PROMOTION_INVALID',
   RULE_CATEGORY_ORDER_INVALID = 'RULE_CATEGORY_ORDER_INVALID',
+  EVENT_LOOKUP_LIMIT_REACHED = 'EVENT_LOOKUP_LIMIT_REACHED',
 }
 
 export const EXCEPTION_RESPONSE: Record<
@@ -370,5 +371,9 @@ export const EXCEPTION_RESPONSE: Record<
   [ErrorMessages.RULE_CATEGORY_ORDER_INVALID]: {
     code: 75,
     message: 'the order must list every rule category exactly once',
+  },
+  [ErrorMessages.EVENT_LOOKUP_LIMIT_REACHED]: {
+    code: 76,
+    message: 'too many failed event lookups, try again later',
   },
 };

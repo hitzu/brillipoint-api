@@ -10,6 +10,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Req,
   Res,
   ValidationPipe,
 } from '@nestjs/common';
@@ -26,9 +27,10 @@ import {
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { ApiBearerAuth } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { CreateEventDto } from './dto/create-event.dto';
 import { BulkPhrasesDto } from './dto/event-phases/bulk-phrases.dto';
@@ -47,6 +49,7 @@ import { EventResponseDto } from './dto/event-response.dto';
 import { EventTypeDto } from './dto/event-types/event-types.dto';
 import { ServiceTypeDto } from './dto/service-types/service-types.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
+import { EventLookupLimiter } from './event-lookup-limiter';
 import { EventPhrasesService } from './event-phrases.service';
 import { EventThemeService } from './event-theme.service';
 import { EventTypeService } from './event-type.service';
@@ -63,6 +66,7 @@ export class EventsController {
     private readonly serviceTypeService: ServiceTypeService,
     private readonly eventPhraseService: EventPhrasesService,
     private readonly eventTheme: EventThemeService,
+    private readonly eventLookupLimiter: EventLookupLimiter,
   ) {}
 
   @Post()
@@ -180,11 +184,17 @@ export class EventsController {
   @ApiOperation({ summary: 'Find a private event (and optionally a session) by key, tokens only' })
   @ApiOkResponse({ type: EventLookupResponseDto })
   @ApiNotFoundResponse({ description: 'Unknown key, ambiguous key or public event' })
+  @ApiTooManyRequestsResponse({
+    description: '10 failed lookups in a minute from the same IP; see Retry-After',
+  })
   lookup(
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: EventLookupQueryDto,
+    @Req() request: Request,
   ) {
-    return this.eventsService.lookupByKey(query.key, query.session);
+    return this.eventLookupLimiter.run(request, () =>
+      this.eventsService.lookupByKey(query.key, query.session),
+    );
   }
 
   @Get('by-key/:key')

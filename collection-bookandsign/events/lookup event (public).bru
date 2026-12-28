@@ -16,7 +16,7 @@ vars:pre-request {
 }
 
 assert {
-  res.status: in [200, 404]
+  res.status: in [200, 404, 429]
 }
 
 settings {
@@ -29,5 +29,7 @@ docs {
   that session of the event. Responds only `{ eventToken, sessionToken, session }`, where `session` is
   `found | not_found | ambiguous | not_requested` and `sessionToken` is null unless `found`.
   Unknown key, key shared by two events (case only) and `public` events answer the same 404.
+  After 10 failed lookups (404) in a minute from the same IP, every lookup from that IP, valid keys
+  included, answers 429 with `Retry-After` in seconds until the minute ends. Found events do not count.
   Remove the `session` query parameter to search by key alone.
 }

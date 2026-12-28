@@ -6,6 +6,7 @@ import { EventType } from './entities/event-type.entity';
 import { Event } from './entities/event.entity';
 import { ServiceType } from './entities/service-type.entity';
 import { EventAnalytic } from './entities/event-analytic.entity';
+import { EventLookupLimiter } from './event-lookup-limiter';
 import { EventPhrasesService } from './event-phrases.service';
 import { EventThemeService } from './event-theme.service';
 import { EventTypeService } from './event-type.service';
@@ -34,6 +35,7 @@ import { Contract } from '../contracts/entities/contract.entity';
   controllers: [EventsController, EventsV2Controller, EventAnalyticsController],
   providers: [
     EventsService,
+    EventLookupLimiter,
     EventTypeService,
     ServiceTypeService,
     EventPhrasesService,
