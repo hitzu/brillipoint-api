@@ -1,0 +1,47 @@
+meta {
+  name: login (e2e runner)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{base_url}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{e2e_email}}",
+    "password": "{{e2e_password}}"
+  }
+}
+
+vars:post-response {
+  token: res.body.accessAndRefreshToken.accessToken
+  e2e_user_id: res.body.userInfo.id
+}
+
+tests {
+  test("logs in with the throwaway e2e staff user", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("returns an access token usable by the staff routes below", function () {
+    const body = res.getBody();
+    expect(body.accessAndRefreshToken).to.have.property("accessToken");
+    expect(body.accessAndRefreshToken.accessToken).to.be.a("string");
+    expect(body.accessAndRefreshToken.accessToken.length).to.be.above(0);
+    expect(body.userInfo.role).to.equal("sales_agent");
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  scripts/run-bruno-e2e.sh creates this user in the local database and passes
+  e2e_email and e2e_password, generated for each run.
+}

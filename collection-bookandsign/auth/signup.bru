@@ -7,21 +7,30 @@ meta {
 post {
   url: {{base_url}}/auth/signup
   body: json
-  auth: inherit
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
 }
 
 body:json {
   {
-    "role": "admin",
-    "firstName": "Roberto",
-    "lastName": "Torres",
-    "email": "robert.torres.lopez@gmail.com",
-    "password": "password",
-    "phone": "2221101496"
+    "role": "sales_agent",
+    "firstName": "New",
+    "lastName": "User",
+    "email": "{{process.env.NEW_USER_EMAIL}}",
+    "password": "{{process.env.NEW_USER_PASSWORD}}",
+    "phone": "5555550100"
   }
 }
 
 settings {
   encodeUrl: true
   timeout: 0
+}
+
+docs {
+  Requiere la sesión de una persona de staff (token).
+  Define NEW_USER_EMAIL y NEW_USER_PASSWORD en collection-bookandsign/.env (ignorado por git).
 }

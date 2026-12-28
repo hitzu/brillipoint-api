@@ -2,9 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 
 import { AppModule } from '../src/app.module';
 import { SLOT_PERIOD } from '../src/slots/types/slot-period.types';
+import { UserFactory } from './factories/user/user.factory';
 
 describe('Contracts (e2e)', () => {
   let app: INestApplication<App>;
@@ -18,17 +20,10 @@ describe('Contracts (e2e)', () => {
     app = moduleFixture.createNestApplication();
     await app.init();
 
-    const email = `e2e_${Date.now()}@test.com`;
     const password = 'Password123!';
-
-    await request(app.getHttpServer()).post('/auth/signup').send({
-      role: 'user',
-      firstName: 'E2E',
-      lastName: 'User',
-      email,
-      password,
-      phone: `555${Date.now()}`,
-    });
+    const { email } = await new UserFactory(
+      app.get(DataSource),
+    ).createWithPassword(password);
 
     const loginRes = await request(app.getHttpServer()).post('/auth/login').send({
       email,

@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
@@ -21,19 +22,17 @@ import { Public } from './decorators/public.decorator';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Public()
   @Post('signup')
   @HttpCode(HttpStatus.CREATED)
+  @ApiBearerAuth('access-token')
   @ApiCreatedResponse({
     description: 'User created successfully',
   })
+  @ApiUnauthorizedResponse({
+    description: 'Missing or invalid access token',
+  })
   async signup(@Body() signupDto: SignupDto) {
-    try {
-      return this.authService.signup(signupDto);
-    } catch (error) {
-      console.log(error, 'Error signing up');
-      throw error;
-    }
+    return this.authService.signup(signupDto);
   }
 
   @Public()

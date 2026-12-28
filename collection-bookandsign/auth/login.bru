@@ -12,12 +12,16 @@ post {
 
 body:json {
   {
-    "email": "robert.torres.lopez@gmail.com",
-    "password": "password"
+    "email": "{{process.env.STAFF_EMAIL}}",
+    "password": "{{process.env.STAFF_PASSWORD}}"
   }
 }
 
 settings {
   encodeUrl: true
   timeout: 0
+}
+
+docs {
+  Define STAFF_EMAIL y STAFF_PASSWORD en collection-bookandsign/.env (ignorado por git).
 }

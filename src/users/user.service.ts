@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
 import { User } from './entities/user.entity';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { SignupDto } from './dto/signup.dto';
 import { plainToInstance } from 'class-transformer';
@@ -28,13 +28,17 @@ export class UserService {
 
   async createNewUser(signupDto: SignupDto): Promise<User> {
     try {
-      this.logger.log({ signupDto }, 'Creating new user');
+      const { email, role } = signupDto;
+      this.logger.log({ email, role }, 'Creating new user');
       const user = this.userRepository.create(signupDto);
       await user.hashPassword(signupDto.password);
       return await this.userRepository.save(user);
     } catch (error) {
-      this.logger.error(error, 'Error creating new user');
-      throw error;
+      // A failed query carries its parameters, which include the password hash.
+      const safeError: unknown =
+        error instanceof QueryFailedError ? new Error(error.message) : error;
+      this.logger.error(safeError, 'Error creating new user');
+      throw safeError;
     }
   }
 
