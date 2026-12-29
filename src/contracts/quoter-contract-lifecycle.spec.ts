@@ -496,6 +496,7 @@ describe('quoter contract lifecycle', () => {
       await categories.reorder([payments, general]);
       const quote = await quotes.create({
         brandId: brand.id,
+        leadSource: 'instagram',
         customerName: 'Luis Pérez',
         customerPhone: '5598765432',
         eventDate: '2027-04-10',
@@ -518,6 +519,7 @@ describe('quoter contract lifecycle', () => {
     it('keeps the link and the brand of the quote it came from', async () => {
       const quote = await quotes.create({
         brandId: brand.id,
+        leadSource: 'instagram',
         customerName: 'Luis Pérez',
         customerPhone: '5598765432',
         eventDate: '2027-04-10',
@@ -537,6 +539,39 @@ describe('quoter contract lifecycle', () => {
 
       expect(detail.sale!.brand.name).toBe(brand.name);
       expect(detail.contract.total).toBe(4000);
+    });
+
+    it('never shows the client the source or the follow-ups', async () => {
+      // Arrange
+      const quote = await quotes.create({
+        brandId: brand.id,
+        leadSource: 'instagram',
+        customerName: 'Luis Pérez',
+        customerPhone: '5598765432',
+        eventDate: '2027-04-10',
+        startTime: '10:00',
+        endTime: '12:00',
+        items: [{ serviceId, quantity: 1, unitPrice: 4000 }],
+      });
+      await quotes.addFollowUp(
+        quote.id,
+        { reason: 'price', comment: 'está muy caro' },
+        userId,
+      );
+      await confirm.confirm({
+        confirmationKey: randomUUID(),
+        userId,
+        quoteId: quote.id,
+        deposit: { amount: 500, method: PAYMENT_METHOD.CASH },
+      });
+
+      // Act
+      const detail = await contracts.getDetailByToken(quote.token);
+
+      // Assert
+      expect(JSON.stringify(detail)).not.toMatch(
+        /leadSource|instagram|ollowUp|muy caro/,
+      );
     });
 
     it('adds nothing to older contracts', async () => {

@@ -24,6 +24,7 @@ import { User } from '../../users/entities/user.entity';
 import { Event } from '../../events/entities/event.entity';
 import { Brand } from '../../brands/entities/brand.entity';
 import { OfferedDiscount, Quote } from '../../quoter/entities/quote.entity';
+import { LEAD_SOURCES, type LeadSource } from '../../quoter/lead-tracking';
 import { CONTRACT_ORIGIN } from '../types/contract-origin.types';
 import { ContractItem } from './contract-item.entity';
 
@@ -119,6 +120,15 @@ export class Contract extends BaseTimeEntity {
     default: CONTRACT_ORIGIN.LEGACY,
   })
   origin: CONTRACT_ORIGIN = CONTRACT_ORIGIN.LEGACY;
+
+  /** Internal: kept out of ContractDto, which the public link returns. */
+  @Column('enum', {
+    name: 'lead_source',
+    enum: LEAD_SOURCES,
+    enumName: 'contract_lead_source',
+    nullable: true,
+  })
+  leadSource: LeadSource | null = null;
 
   @Column('integer', { name: 'quote_id', nullable: true })
   quoteId: number | null = null;

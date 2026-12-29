@@ -11,6 +11,8 @@ import { Brand } from '../../brands/entities/brand.entity';
 import { decimalTransformer } from '../../catalog/entities/decimal-transformer';
 import { BaseTimeEntity } from '../../common/entities/base-time.entity';
 import type { Adjustment } from '../calculate-quote';
+import { LEAD_SOURCES, type LeadSource } from '../lead-tracking';
+import type { QuoteFollowUp } from './quote-follow-up.entity';
 import { QuoteItem } from './quote-item.entity';
 
 // Expired is not a status: it follows from `validUntil`.
@@ -35,6 +37,15 @@ export class Quote extends BaseTimeEntity {
 
   @Column('text', { name: 'customer_email', nullable: true })
   customerEmail: string | null = null;
+
+  /** Null on quotes saved before it was asked. */
+  @Column('enum', {
+    name: 'lead_source',
+    enum: LEAD_SOURCES,
+    enumName: 'quote_lead_source',
+    nullable: true,
+  })
+  leadSource: LeadSource | null = null;
 
   @Column('date', { name: 'event_date', nullable: true })
   eventDate: string | null = null;
@@ -92,4 +103,7 @@ export class Quote extends BaseTimeEntity {
 
   /** Not a column: the sale this quote became, attached when read. */
   contractId?: number | null;
+
+  /** Not a column: newest first, attached for internal reads only. */
+  followUps?: QuoteFollowUp[];
 }

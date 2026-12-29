@@ -9,6 +9,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 
 import { BrandFactory } from '../../test/factories/brands/brands.factories';
+import { UserFactory } from '../../test/factories/user/user.factory';
 import { AuthGuard } from '../auth/auth.guard';
 import { Brand } from '../brands/entities/brand.entity';
 import { CatalogProductsService } from '../catalog/catalog-products.service';
@@ -19,6 +20,7 @@ import { AppDataSource as ds } from '../config/database/data-source';
 import { OperationalRule } from '../operational-rules/entities/operational-rule.entity';
 import { OperationalRulesResolver } from '../operational-rules/operational-rules.resolver';
 import { TokenService } from '../tokens/token.service';
+import { QuoteFollowUp } from './entities/quote-follow-up.entity';
 import { Quote } from './entities/quote.entity';
 import { businessDate, validUntilFrom } from './quote-validity';
 import { QuotesController } from './quotes.controller';
@@ -28,6 +30,7 @@ describe('Quoter quotes over HTTP', () => {
   let app: INestApplication<App>;
   let brand: Brand;
   let productId: number;
+  let userId: number;
   const auth = { Authorization: 'Bearer good' };
 
   beforeEach(async () => {
@@ -55,7 +58,7 @@ describe('Quoter quotes over HTTP', () => {
               t === 'good'
                 ? Promise.resolve()
                 : Promise.reject(new UnauthorizedException()),
-            decodeToken: () => ({}),
+            decodeToken: () => ({ id: userId }),
           },
         },
         { provide: APP_GUARD, useClass: AuthGuard },
@@ -71,6 +74,7 @@ describe('Quoter quotes over HTTP', () => {
     );
     await app.init();
     brand = await new BrandFactory(ds).create();
+    userId = (await new UserFactory(ds).create()).id;
     productId = (
       await products.create({
         name: 'Album',
@@ -87,12 +91,14 @@ describe('Quoter quotes over HTTP', () => {
   const http = () => request(app.getHttpServer());
   const body = (extra: object = {}) => ({
     brandId: brand.id,
+    leadSource: 'instagram',
     customerName: 'Ana',
     customerPhone: '5512345678',
     customerEmail: 'ana@example.com',
     items: [{ productId, quantity: 1, unitPrice: 500 }],
     ...extra,
   });
+  const followUp = { reason: 'price', comment: 'está muy caro' };
   const create = async (extra: object = {}) => {
     const res = await http().post('/quoter/quotes').set(auth).send(body(extra));
     expect(res.status).toBe(201);
@@ -108,7 +114,8 @@ describe('Quoter quotes over HTTP', () => {
       () => http().put(`/quoter/quotes/${q.id}`).send(body()),
       () => http().post(`/quoter/quotes/${q.id}/renew`).send({}),
       () => http().post(`/quoter/quotes/${q.id}/reactivate`).send({}),
-      () => http().post(`/quoter/quotes/${q.id}/cancel`),
+      () => http().post(`/quoter/quotes/${q.id}/cancel`).send(followUp),
+      () => http().post(`/quoter/quotes/${q.id}/follow-ups`).send(followUp),
       () => http().get('/quoter/quotes').set('Authorization', 'Bearer bad'),
     ];
     for (const call of calls) expect((await call()).status).toBe(401);
@@ -119,13 +126,66 @@ describe('Quoter quotes over HTTP', () => {
 
   it('public body has no contact data or ids; cancelled has no prices', async () => {
     const q = await create();
+    await http()
+      .post(`/quoter/quotes/${q.id}/follow-ups`)
+      .set(auth)
+      .send(followUp)
+      .expect(201);
     let res = await http().get(`/quoter/quotes/public/${q.token}`);
     expect(JSON.stringify(res.body)).not.toMatch(
-      /5512345678|ana@example|customerPhone|customerEmail|"id"|brandId|productId|serviceId|"token"|phoneNumber/,
+      /5512345678|ana@example|customerPhone|customerEmail|"id"|brandId|productId|serviceId|"token"|phoneNumber|leadSource|instagram|ollowUp|muy caro/,
     );
-    await http().post(`/quoter/quotes/${q.id}/cancel`).set(auth).expect(200);
+    await http()
+      .post(`/quoter/quotes/${q.id}/cancel`)
+      .set(auth)
+      .send(followUp)
+      .expect(200);
     res = await http().get(`/quoter/quotes/public/${q.token}`);
     expect(Object.keys(res.body as object).sort()).toEqual(['brand', 'status']);
+  });
+
+  it('needs a source to create a quote and names what is missing', async () => {
+    // Act
+    const res = await http()
+      .post('/quoter/quotes')
+      .set(auth)
+      .send(body({ leadSource: undefined }));
+
+    // Assert
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('leadSource');
+  });
+
+  it('does not cancel without a reason', async () => {
+    // Arrange
+    const q = await create();
+
+    // Act
+    const res = await http().post(`/quoter/quotes/${q.id}/cancel`).set(auth);
+
+    // Assert
+    expect(res.status).toBe(400);
+    expect(await ds.getRepository(Quote).findOneByOrFail({ id: q.id })).toEqual(
+      expect.objectContaining({ status: 'active' }),
+    );
+  });
+
+  it('signs a follow-up with the session user, not with the body', async () => {
+    // Arrange
+    const q = await create();
+    const other = await new UserFactory(ds).create();
+
+    // Act
+    await http()
+      .post(`/quoter/quotes/${q.id}/follow-ups`)
+      .set(auth)
+      .send({ ...followUp, authorId: other.id })
+      .expect(201);
+
+    // Assert
+    expect(await ds.getRepository(QuoteFollowUp).find()).toMatchObject([
+      { quoteId: q.id, authorId: userId },
+    ]);
   });
 
   it('rejects guessed or malformed tokens', async () => {

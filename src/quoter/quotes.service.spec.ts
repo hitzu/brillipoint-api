@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { BrandFactory } from '../../test/factories/brands/brands.factories';
+import { UserFactory } from '../../test/factories/user/user.factory';
 import { Booking } from '../bookings/entities/booking.entity';
 import { Brand } from '../brands/entities/brand.entity';
 import { CatalogProductsService } from '../catalog/catalog-products.service';
@@ -18,7 +19,13 @@ import { RuleService } from '../operational-rules/entities/rule-service.entity';
 import { OperationalRulesResolver } from '../operational-rules/operational-rules.resolver';
 import { OperationalRulesService } from '../operational-rules/operational-rules.service';
 import { RuleCategoriesService } from '../operational-rules/rule-categories.service';
-import { CreateQuoteDto, UpdateQuoteDto } from './dto/quote.dto';
+import { User } from '../users/entities/user.entity';
+import {
+  CreateQuoteDto,
+  QuoteFollowUpDto,
+  UpdateQuoteDto,
+} from './dto/quote.dto';
+import { QuoteFollowUp } from './entities/quote-follow-up.entity';
 import { Quote } from './entities/quote.entity';
 import { validUntilFrom } from './quote-validity';
 import { QuotesService } from './quotes.service';
@@ -28,6 +35,7 @@ describe('Quoter quotes', () => {
   let services: CatalogServicesService;
   let quotes: QuotesService;
   let brand: Brand;
+  let author: User;
 
   beforeEach(async () => {
     const productsRepository = TestDataSource.getRepository(CatalogProduct);
@@ -46,6 +54,7 @@ describe('Quoter quotes', () => {
       ),
     );
     brand = await new BrandFactory(TestDataSource).create();
+    author = await new UserFactory(TestDataSource).create();
   });
 
   afterEach(() => {
@@ -96,6 +105,7 @@ describe('Quoter quotes', () => {
     const catalog = await seedCatalog();
     const created = await quotes.create({
       brandId: brand.id,
+      leadSource: 'instagram',
       customerName: 'Ana López',
       discounts: [{ type: 'amount', value: 100, label: 'Promo boda' }],
       items: [
@@ -152,6 +162,7 @@ describe('Quoter quotes', () => {
     const { keychain } = await seedCatalog();
     const base = {
       brandId: brand.id,
+      leadSource: 'facebook' as const,
       customerName: 'Ana',
       items: [{ productId: keychain.id, quantity: 1, unitPrice: 20 }],
     };
@@ -181,6 +192,7 @@ describe('Quoter quotes', () => {
     const { keychain } = await seedCatalog();
     const same = {
       brandId: brand.id,
+      leadSource: 'facebook' as const,
       customerName: 'Ana',
       eventDate: '2027-02-14',
       startTime: '18:00',
@@ -213,6 +225,7 @@ describe('Quoter quotes', () => {
     const { keychain } = await seedCatalog();
     const base = {
       brandId: brand.id,
+      leadSource: 'facebook' as const,
       customerName: 'Ana',
       items: [{ productId: keychain.id, quantity: 1, unitPrice: 20 }],
     };
@@ -325,6 +338,7 @@ describe('Quoter quotes', () => {
     const save = (item: object) =>
       quotes.create({
         brandId: brand.id,
+        leadSource: 'facebook',
         customerName: 'Ana',
         items: [{ quantity: 1, unitPrice: 10, ...item }],
       });
@@ -385,6 +399,7 @@ describe('Quoter quotes', () => {
   it('requires brand, name, complete prices and valid quantities', async () => {
     const valid = {
       brandId: 1,
+      leadSource: 'expo' as const,
       customerName: 'Ana',
       items: [{ productId: 1, quantity: 1, unitPrice: 0 }],
     };
@@ -446,6 +461,7 @@ describe('Quoter quotes', () => {
     const save = (customerName: string) =>
       quotes.create({
         brandId: brand.id,
+        leadSource: 'facebook',
         customerName,
         items: [{ productId: keychain.id, quantity: 1, unitPrice: 20 }],
       });
@@ -524,7 +540,9 @@ describe('Quoter quotes', () => {
     at('2027-01-10T16:00:00-06:00');
     const { created } = await offer();
 
-    expect(await quotes.cancel(created.id)).toMatchObject({
+    expect(
+      await quotes.cancel(created.id, { reason: 'price' }, author.id),
+    ).toMatchObject({
       status: 'cancelled',
     });
     expect(await quotes.findPublic(created.token)).toEqual({
@@ -540,7 +558,9 @@ describe('Quoter quotes', () => {
       expired: false,
       total: 3300,
     });
-    await expect(quotes.cancel(999_999)).rejects.toThrow(NotFoundException);
+    await expect(
+      quotes.cancel(999_999, { reason: 'price' }, author.id),
+    ).rejects.toThrow(NotFoundException);
     await expect(quotes.renew(999_999, {})).rejects.toThrow(NotFoundException);
   });
 
@@ -549,6 +569,7 @@ describe('Quoter quotes', () => {
     const { keychain } = await seedCatalog();
     const created = await quotes.create({
       brandId: brand.id,
+      leadSource: 'facebook',
       customerName: 'Ana',
       customerPhone: '5512345678',
       customerEmail: 'ana@example.com',
@@ -622,6 +643,289 @@ describe('Quoter quotes', () => {
     expect(await titles(created.token)).toEqual(['General']);
     await expect(quotes.findOne(created.id)).resolves.toMatchObject({
       total: 500,
+    });
+  });
+
+  describe('lead source', () => {
+    const errorsOf = async (dto: new () => object, input: object) =>
+      (await validate(plainToInstance(dto, input))).map(
+        (error) => error.property,
+      );
+    const valid = {
+      brandId: 1,
+      customerName: 'Ana',
+      items: [{ productId: 1, quantity: 1, unitPrice: 0 }],
+    };
+
+    it.each([undefined, null, '', 'whatsapp'])(
+      'rejects a new quote whose source is %j',
+      async (leadSource) => {
+        // Act
+        const errors = await errorsOf(CreateQuoteDto, { ...valid, leadSource });
+
+        // Assert
+        expect(errors).toEqual(['leadSource']);
+      },
+    );
+
+    it('accepts an edit that does not mention the source', async () => {
+      // Act
+      const errors = await errorsOf(UpdateQuoteDto, valid);
+
+      // Assert
+      expect(errors).toEqual([]);
+    });
+
+    it('rejects an edit with an unknown source', async () => {
+      // Act
+      const errors = await errorsOf(UpdateQuoteDto, {
+        ...valid,
+        leadSource: 'whatsapp',
+      });
+
+      // Assert
+      expect(errors).toEqual(['leadSource']);
+    });
+
+    const edit = async (
+      leadSource?: UpdateQuoteDto['leadSource'],
+      stored: Quote['leadSource'] = 'instagram',
+    ) => {
+      const { created, album } = await offer();
+      await TestDataSource.getRepository(Quote).update(created.id, {
+        leadSource: stored,
+      });
+      return quotes.update(created.id, {
+        brandId: brand.id,
+        leadSource,
+        customerName: 'Ana López',
+        items: [{ productId: album.id, quantity: 1, unitPrice: 500 }],
+      });
+    };
+
+    it('is corrected when editing', async () => {
+      // Act
+      const edited = await edit('past_event');
+
+      // Assert
+      expect(edited.leadSource).toBe('past_event');
+    });
+
+    it.each([undefined, null])(
+      'survives an edit that sends %j',
+      async (leadSource) => {
+        // Act
+        const edited = await edit(leadSource);
+
+        // Assert
+        expect(edited.leadSource).toBe('instagram');
+      },
+    );
+
+    it('stays empty on an older quote edited without choosing one', async () => {
+      // Act
+      const edited = await edit(undefined, null);
+
+      // Assert
+      expect(edited.leadSource).toBeNull();
+    });
+  });
+
+  describe('follow-ups', () => {
+    it.each([undefined, null, '', 'expensive'])(
+      'rejects the reason %j',
+      async (reason) => {
+        // Act
+        const errors = await validate(
+          plainToInstance(QuoteFollowUpDto, { reason, comment: 'Caro' }),
+        );
+
+        // Assert
+        expect(errors.map((error) => error.property)).toEqual(['reason']);
+      },
+    );
+
+    it('stores a blank comment as none', () => {
+      // Act
+      const dto = plainToInstance(QuoteFollowUpDto, {
+        reason: 'price',
+        comment: '   ',
+      });
+
+      // Assert
+      expect(dto.comment).toBeNull();
+    });
+
+    it('records what the client said without touching the quote', async () => {
+      // Arrange
+      const { created } = await offer();
+
+      // Act
+      const followed = await quotes.addFollowUp(
+        created.id,
+        { reason: 'other_service', comment: 'preferimos cabina' },
+        author.id,
+      );
+
+      // Assert
+      const entry = {
+        id: expect.any(Number) as number,
+        reason: 'other_service',
+        comment: 'preferimos cabina',
+        createdAt: expect.any(Date) as Date,
+        author: `${author.firstName} ${author.lastName}`,
+      };
+      expect(followed).toEqual({
+        ...created,
+        lastFollowUp: entry,
+        followUps: [entry],
+      });
+    });
+
+    it('keeps earlier entries, newest first', async () => {
+      // Arrange
+      const { created } = await offer();
+      const other = await new UserFactory(TestDataSource).create();
+      await quotes.addFollowUp(created.id, { reason: 'price' }, author.id);
+
+      // Act
+      const followed = await quotes.addFollowUp(
+        created.id,
+        { reason: 'no_answer' },
+        other.id,
+      );
+
+      // Assert
+      expect(followed.followUps).toMatchObject([
+        { reason: 'no_answer', author: `${other.firstName} ${other.lastName}` },
+        { reason: 'price', author: `${author.firstName} ${author.lastName}` },
+      ]);
+    });
+
+    it('keeps the author of an entry after their account is removed', async () => {
+      // Arrange
+      const { created } = await offer();
+      await quotes.addFollowUp(created.id, { reason: 'price' }, author.id);
+
+      // Act
+      await TestDataSource.getRepository(User).softDelete(author.id);
+
+      // Assert
+      expect((await quotes.findOne(created.id)).lastFollowUp?.author).toBe(
+        `${author.firstName} ${author.lastName}`,
+      );
+    });
+
+    it('lists each quote with its own source and latest entry', async () => {
+      // Arrange
+      const { created, album } = await offer();
+      const untouched = await quotes.create({
+        brandId: brand.id,
+        leadSource: 'referral',
+        customerName: 'Beto',
+        items: [{ productId: album.id, quantity: 1, unitPrice: 500 }],
+      });
+      await quotes.addFollowUp(created.id, { reason: 'price' }, author.id);
+      await quotes.addFollowUp(created.id, { reason: 'date' }, author.id);
+
+      // Act
+      const rows = await quotes.findAll();
+
+      // Assert
+      expect(rows).toMatchObject([
+        { id: untouched.id, leadSource: 'referral', lastFollowUp: null },
+        {
+          id: created.id,
+          leadSource: 'instagram',
+          lastFollowUp: { reason: 'date' },
+        },
+      ]);
+    });
+
+    it('is accepted on an expired quote, which stays expired', async () => {
+      // Arrange
+      const { created } = await offer();
+      await TestDataSource.getRepository(Quote).update(created.id, {
+        validUntil: '2020-01-01',
+      });
+
+      // Act
+      const followed = await quotes.addFollowUp(
+        created.id,
+        { reason: 'comparing' },
+        author.id,
+      );
+
+      // Assert
+      expect(followed).toMatchObject({
+        expired: true,
+        validUntil: '2020-01-01',
+        followUps: [{ reason: 'comparing' }],
+      });
+    });
+
+    it('is accepted on a cancelled quote, which stays cancelled', async () => {
+      // Arrange
+      const { created } = await offer();
+      await quotes.cancel(created.id, { reason: 'price' }, author.id);
+
+      // Act
+      const followed = await quotes.addFollowUp(
+        created.id,
+        { reason: 'other' },
+        author.id,
+      );
+
+      // Assert
+      expect(followed).toMatchObject({
+        status: 'cancelled',
+        followUps: [{ reason: 'other' }, { reason: 'price' }],
+      });
+    });
+
+    it('fails on an unknown quote', async () => {
+      // Act
+      const attempt = quotes.addFollowUp(
+        999_999,
+        { reason: 'price' },
+        author.id,
+      );
+
+      // Assert
+      await expect(attempt).rejects.toThrow(
+        new NotFoundException(EXCEPTION_RESPONSE.QUOTE_NOT_FOUND),
+      );
+    });
+
+    it('stores why a quote was cancelled', async () => {
+      // Arrange
+      const { created } = await offer();
+
+      // Act
+      const cancelled = await quotes.cancel(
+        created.id,
+        { reason: 'price', comment: 'está muy caro' },
+        author.id,
+      );
+
+      // Assert
+      expect(cancelled).toMatchObject({
+        status: 'cancelled',
+        followUps: [{ reason: 'price', comment: 'está muy caro' }],
+      });
+    });
+
+    it('does not cancel when the reason cannot be stored', async () => {
+      // Arrange
+      const { created } = await offer();
+
+      // Act
+      const attempt = quotes.cancel(created.id, { reason: 'price' }, 999_999);
+
+      // Assert
+      await expect(attempt).rejects.toThrow();
+      expect((await quotes.findOne(created.id)).status).toBe('active');
+      expect(await TestDataSource.getRepository(QuoteFollowUp).count()).toBe(0);
     });
   });
 });

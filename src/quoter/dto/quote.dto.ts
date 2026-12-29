@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
+  IsIn,
   IsInt,
   IsISO8601,
   IsNotEmpty,
@@ -12,11 +13,18 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 
 import { ServiceComponentInputDto } from '../../catalog/dto/service-component-input.dto';
+import {
+  FOLLOW_UP_REASONS,
+  type FollowUpReason,
+  LEAD_SOURCES,
+  type LeadSource,
+} from '../lead-tracking';
 import { AdjustmentDto } from './calculate-quote.dto';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -90,8 +98,18 @@ export class QuoteValidityDto {
   days?: number;
 }
 
-/** Everything a seller can edit. The validity period is not part of it. */
-export class UpdateQuoteDto {
+export class QuoteFollowUpDto {
+  @IsIn(FOLLOW_UP_REASONS)
+  reason!: FollowUpReason;
+
+  @Transform(blankToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  comment?: string | null;
+}
+
+abstract class QuoteFieldsDto {
   @IsInt()
   brandId!: number;
 
@@ -136,7 +154,18 @@ export class UpdateQuoteDto {
   items!: QuoteItemDto[];
 }
 
-export class CreateQuoteDto extends UpdateQuoteDto {
+/** Everything a seller can edit. The validity period is not part of it. */
+export class UpdateQuoteDto extends QuoteFieldsDto {
+  // Older quotes have none; leaving it out keeps the stored one.
+  @IsOptional()
+  @IsIn(LEAD_SOURCES)
+  leadSource?: LeadSource | null;
+}
+
+export class CreateQuoteDto extends QuoteFieldsDto {
+  @IsIn(LEAD_SOURCES)
+  leadSource!: LeadSource;
+
   @IsOptional()
   @IsInt()
   @Min(0)

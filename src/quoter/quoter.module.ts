@@ -7,6 +7,7 @@ import { OperationalRulesModule } from '../operational-rules/operational-rules.m
 import { QuoteTemplateItemComponent } from './entities/quote-template-item-component.entity';
 import { QuoteTemplateItem } from './entities/quote-template-item.entity';
 import { QuoteTemplate } from './entities/quote-template.entity';
+import { QuoteFollowUp } from './entities/quote-follow-up.entity';
 import { QuoteItemComponent } from './entities/quote-item-component.entity';
 import { QuoteItem } from './entities/quote-item.entity';
 import { Quote } from './entities/quote.entity';
@@ -33,6 +34,7 @@ import { QuotesService } from './quotes.service';
       Quote,
       QuoteItem,
       QuoteItemComponent,
+      QuoteFollowUp,
       Brand,
     ]),
   ],

@@ -6,12 +6,25 @@ meta {
 
 post {
   url: {{base_url}}/quoter/quotes/1/cancel
-  body: none
+  body: json
   auth: inherit
 }
 
 headers {
   Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "reason": "price",
+    "comment": "Le pareció caro"
+  }
+}
+
+docs {
+  Cancels the quote and stores why among its follow-ups.
+  `reason` is required: price, other_service, date, comparing, no_answer or
+  other. `comment` is optional. Error code 66: quote converted.
 }
 
 settings {

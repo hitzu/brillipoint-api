@@ -17,9 +17,15 @@ headers {
 body:json {
   {
     "brandId": 1,
+    "leadSource": "instagram",
     "customerName": "Ana",
     "items": [{ "productId": 1, "quantity": 50, "unitPrice": 20, "giftUnits": 10 }]
   }
+}
+
+docs {
+  `leadSource` is optional: facebook, instagram, bodas_com, referral, past_event,
+  expo or other. Leaving it out keeps the stored one.
 }
 
 settings {

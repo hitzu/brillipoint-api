@@ -34,7 +34,8 @@ body:json {
 docs {
   Creates the contract, its first payment and its booking at once.
   Send `quoteId` instead of `offer` to convert a quote; only the data the
-  quote lacks is needed. Repeating a `confirmationKey` returns the same sale.
+  quote lacks is needed. The contract keeps the quote's `leadSource`; without a
+  quote it is stored as expo. Repeating a `confirmationKey` returns the same sale.
   Error codes: 66 quote converted, 67 quote expired, 68 quote cancelled,
   69 missing data (`missing` lists the fields), 73 the date or times differ
   from the quote's. A phone counts as contact only with 10 digits (optionally

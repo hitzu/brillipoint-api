@@ -19,10 +19,12 @@ import { calculateQuote } from './calculate-quote';
 import { CatalogSnapshot, readCatalog } from './catalog-snapshot';
 import {
   CreateQuoteDto,
+  QuoteFollowUpDto,
   QuoteItemDto,
   QuoteValidityDto,
   UpdateQuoteDto,
 } from './dto/quote.dto';
+import { QuoteFollowUp } from './entities/quote-follow-up.entity';
 import { QuoteItemComponent } from './entities/quote-item-component.entity';
 import { QuoteItem } from './entities/quote-item.entity';
 import { Quote } from './entities/quote.entity';
@@ -89,11 +91,14 @@ export class QuotesService {
     });
     await this.attachBrands(quotes);
     await this.attachContracts(quotes);
+    await this.attachFollowUps(quotes);
     return quotes.map(toQuoteSummary);
   }
 
   async findOne(id: number) {
-    return toQuoteDto(await this.load({ id }));
+    const quote = await this.load({ id });
+    await this.attachFollowUps([quote]);
+    return toQuoteDto(quote);
   }
 
   /** Prices an offer against the current catalog without storing a quote. */
@@ -175,8 +180,26 @@ export class QuotesService {
     });
   }
 
-  cancel(id: number) {
-    return this.change(id, { status: 'cancelled' });
+  /** Cancelling always leaves its reason among the follow-ups. */
+  cancel(id: number, dto: QuoteFollowUpDto, authorId: number) {
+    return this.change(id, { status: 'cancelled' }, { dto, authorId });
+  }
+
+  async addFollowUp(id: number, dto: QuoteFollowUpDto, authorId: number) {
+    await this.quotesRepository.manager.transaction(async (manager) => {
+      await this.lockUnconverted(manager, id);
+      await this.insertFollowUp(manager, id, dto, authorId);
+    });
+    return this.findOne(id);
+  }
+
+  private async insertFollowUp(
+    manager: EntityManager,
+    quoteId: number,
+    { reason, comment = null }: QuoteFollowUpDto,
+    authorId: number,
+  ) {
+    await manager.insert(QuoteFollowUp, { quoteId, reason, comment, authorId });
   }
 
   async update(id: number, dto: UpdateQuoteDto) {
@@ -241,18 +264,38 @@ export class QuotesService {
       quote.contractId = byQuote.get(quote.id) ?? null;
   }
 
+  private async attachFollowUps(quotes: Quote[]) {
+    const rows = await this.quotesRepository.manager.find(QuoteFollowUp, {
+      where: { quoteId: In(quotes.map((quote) => quote.id)) },
+      relations: { author: true },
+      order: { id: 'DESC' },
+      // A removed account still signs what it wrote.
+      withDeleted: true,
+    });
+    const byQuote = new Map<number, QuoteFollowUp[]>();
+    for (const row of rows) {
+      byQuote.set(row.quoteId, [...(byQuote.get(row.quoteId) ?? []), row]);
+    }
+    for (const quote of quotes) quote.followUps = byQuote.get(quote.id) ?? [];
+  }
+
   private async change(
     id: number,
     values: Partial<Pick<Quote, 'status' | 'validUntil'>>,
+    followUp?: { dto: QuoteFollowUpDto; authorId: number },
   ) {
     await this.quotesRepository.manager.transaction(async (manager) => {
       await this.lockUnconverted(manager, id);
       await manager.update(Quote, id, values);
+      if (followUp) {
+        const { dto, authorId } = followUp;
+        await this.insertFollowUp(manager, id, dto, authorId);
+      }
     });
     return this.findOne(id);
   }
 
-  private async validateHeader(dto: UpdateQuoteDto) {
+  private async validateHeader(dto: Omit<UpdateQuoteDto, 'items'>) {
     const eventDate = dto.eventDate ?? null;
     const startTime = dto.startTime ?? null;
     const endTime = dto.endTime ?? null;
@@ -266,6 +309,8 @@ export class QuotesService {
     await this.assertBrandExists(dto.brandId);
     return {
       brandId: dto.brandId,
+      // Undefined leaves the stored source alone.
+      leadSource: dto.leadSource ?? undefined,
       customerName: dto.customerName,
       customerPhone: dto.customerPhone ?? null,
       customerEmail: dto.customerEmail ?? null,

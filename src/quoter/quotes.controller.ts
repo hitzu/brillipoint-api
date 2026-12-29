@@ -12,9 +12,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { AuthUser } from '../auth/decorators/auth-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import {
   CreateQuoteDto,
+  QuoteFollowUpDto,
   QuoteValidityDto,
   UpdateQuoteDto,
 } from './dto/quote.dto';
@@ -70,7 +72,20 @@ export class QuotesController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@Param('id', ParseIntPipe) id: number) {
-    return this.quotes.cancel(id);
+  cancel(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: QuoteFollowUpDto,
+    @AuthUser('id') userId: number,
+  ) {
+    return this.quotes.cancel(id, dto, userId);
+  }
+
+  @Post(':id/follow-ups')
+  addFollowUp(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: QuoteFollowUpDto,
+    @AuthUser('id') userId: number,
+  ) {
+    return this.quotes.addFollowUp(id, dto, userId);
   }
 }

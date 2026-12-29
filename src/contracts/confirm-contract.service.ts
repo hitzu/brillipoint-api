@@ -98,6 +98,8 @@ export class ConfirmContractService {
         status: CONTRACT_STATUS.CONFIRMED,
         origin: CONTRACT_ORIGIN.QUOTER,
         quoteId: quote?.id ?? null,
+        // Only the expo sells without a quote.
+        leadSource: quote ? quote.leadSource : 'expo',
         confirmationKey: dto.confirmationKey,
       }),
     );

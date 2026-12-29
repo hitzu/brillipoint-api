@@ -1,4 +1,5 @@
 import type { ApplicableRule } from '../operational-rules/operational-rules.resolver';
+import { QuoteFollowUp } from './entities/quote-follow-up.entity';
 import { QuoteItem } from './entities/quote-item.entity';
 import { Quote } from './entities/quote.entity';
 import { businessDate } from './quote-validity';
@@ -11,6 +12,14 @@ const byId = <T extends { id: number }>(rows: T[] = []) =>
   [...rows].sort((a, b) => a.id - b.id);
 
 const hourAndMinute = (time: string | null) => time?.slice(0, 5) ?? null;
+
+const toFollowUpDto = (row: QuoteFollowUp) => ({
+  id: row.id,
+  reason: row.reason,
+  comment: row.comment,
+  createdAt: row.createdAt,
+  author: `${row.author!.firstName} ${row.author!.lastName}`,
+});
 
 export const toQuoteSummary = (quote: Quote) => ({
   id: quote.id,
@@ -31,10 +40,13 @@ export const toQuoteSummary = (quote: Quote) => ({
   expired: businessDate(new Date()) > quote.validUntil,
   total: quote.total,
   contractId: quote.contractId ?? null,
+  leadSource: quote.leadSource,
+  lastFollowUp: quote.followUps?.[0] ? toFollowUpDto(quote.followUps[0]) : null,
 });
 
 export const toQuoteDto = (quote: Quote) => ({
   ...toQuoteSummary(quote),
+  followUps: (quote.followUps ?? []).map(toFollowUpDto),
   discounts: quote.discounts,
   discountAmounts: quote.discountAmounts,
   initial: quote.initial,

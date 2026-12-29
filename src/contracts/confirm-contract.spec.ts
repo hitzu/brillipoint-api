@@ -91,6 +91,7 @@ describe('contract confirmation', () => {
   const createQuote = (extra: object = {}) =>
     quotes.create({
       brandId: brand.id,
+      leadSource: 'instagram',
       customerName: 'Ana López',
       customerEmail: 'ana@example.com',
       ...schedule,
@@ -414,6 +415,40 @@ describe('contract confirmation', () => {
     expect((await quotes.findOne(quote.id)).contractId).toBe(id);
   });
 
+  const sourceOf = async ({ id }: { id: number }) =>
+    (await ds.getRepository(Contract).findOneByOrFail({ id })).leadSource;
+
+  it('keeps the source of the quote it came from', async () => {
+    // Arrange
+    const quote = await createQuote();
+
+    // Act
+    const sale = await confirm.confirm(fromQuote(quote.id));
+
+    // Assert
+    expect(await sourceOf(sale)).toBe('instagram');
+  });
+
+  it('keeps the source empty when an older quote never had one', async () => {
+    // Arrange
+    const quote = await createQuote();
+    await ds.getRepository(Quote).update(quote.id, { leadSource: null });
+
+    // Act
+    const sale = await confirm.confirm(fromQuote(quote.id));
+
+    // Assert
+    expect(await sourceOf(sale)).toBeNull();
+  });
+
+  it('records a direct sale as coming from the expo', async () => {
+    // Act
+    const sale = await confirm.confirm(direct());
+
+    // Assert
+    expect(await sourceOf(sale)).toBe('expo');
+  });
+
   it('freezes a converted quote', async () => {
     const quote = await createQuote();
     await confirm.confirm(fromQuote(quote.id));
@@ -425,7 +460,8 @@ describe('contract confirmation', () => {
           ...offer(),
           customerName: 'X',
         }),
-      () => quotes.cancel(quote.id),
+      () => quotes.cancel(quote.id, { reason: 'price' }, userId),
+      () => quotes.addFollowUp(quote.id, { reason: 'price' }, userId),
       () => quotes.renew(quote.id, {}),
       () => quotes.reactivate(quote.id, {}),
     ]) {
@@ -456,7 +492,7 @@ describe('contract confirmation', () => {
 
   it('does not convert a cancelled quote', async () => {
     const quote = await createQuote();
-    await quotes.cancel(quote.id);
+    await quotes.cancel(quote.id, { reason: 'price' }, userId);
 
     expect(await codeOf(confirm.confirm(fromQuote(quote.id)))).toBe(68);
     expect(await counts()).toEqual([0, 0, 0]);

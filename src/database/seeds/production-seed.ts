@@ -32,6 +32,7 @@ export const INCLUDED_TABLES = [
 export const EXCLUDED_TABLES = [
   'contract_item_components',
   'contract_items',
+  'quote_follow_ups',
   'quote_item_components',
   'quote_items',
   'quotes',
