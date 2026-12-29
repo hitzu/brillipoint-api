@@ -8,6 +8,7 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { TokenService } from '../tokens/token.service';
 import { DecodedTokenDto } from '../tokens/dto/decode-token.dto';
+import { TOKEN_TYPE } from '../common/types/token-type';
 import { IS_PUBLIC_KEY } from './decorators/public.decorator';
 
 export interface AuthenticatedRequest extends Request {
@@ -26,6 +27,15 @@ export class AuthGuard implements CanActivate {
     return type === 'Bearer' ? token : undefined;
   }
 
+  private async authenticate(token: string): Promise<DecodedTokenDto> {
+    await this.tokenService.verifyToken(token);
+    const user = this.tokenService.decodeToken(token);
+    if (user.type !== TOKEN_TYPE.ACCESS) {
+      throw new UnauthorizedException();
+    }
+    return user;
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic =
       this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -39,8 +49,7 @@ export class AuthGuard implements CanActivate {
       const token = this.extractTokenFromHeader(request);
       if (token) {
         try {
-          await this.tokenService.verifyToken(token);
-          request.user = this.tokenService.decodeToken(token);
+          request.user = await this.authenticate(token);
         } catch {
           // Public routes should not fail when the bearer token is missing/invalid.
         }
@@ -53,9 +62,7 @@ export class AuthGuard implements CanActivate {
       if (!token) {
         throw new UnauthorizedException();
       }
-      await this.tokenService.verifyToken(token);
-
-      request.user = this.tokenService.decodeToken(token);
+      request.user = await this.authenticate(token);
       return true;
     } catch {
       throw new UnauthorizedException();

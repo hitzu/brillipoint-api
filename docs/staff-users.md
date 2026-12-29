@@ -66,6 +66,18 @@ unset STAFF_PASSWORD NEW_USER_PASSWORD TOKEN
 - `401`: falta el token o ya no es válido.
 - `409`: el correo ya está en uso.
 
+## Sesión en Bruno
+
+Los tokens no se guardan en el repositorio. `auth/login` y `auth/refresh` los dejan en las variables `token` y `refresh_token`, que las demás solicitudes ya usan.
+
+1. Crea un usuario de staff solo para Bruno. Cada inicio de sesión impide renovar las otras sesiones de ese mismo usuario; con uno propio no afectas la tuya.
+2. Define `STAFF_EMAIL` y `STAFF_PASSWORD` en `collection-bookandsign/.env`, que git ignora.
+3. Elige el entorno y ejecuta `auth/login`. Repítelo al cambiar de entorno o si una solicitud responde `401`.
+
+Solo el token de acceso sirve como sesión. El de renovación se usa únicamente en `POST /auth/refresh`.
+
+En los entornos, `token` y `refresh_token` están declarados como secretos: si escribes un valor a mano, Bruno no lo guarda en el archivo.
+
 ## Pruebas de Bruno
 
 `pnpm run test:e2e:bruno` crea su propio usuario de staff en la base local, con credenciales generadas para cada corrida. La API debe usar esa misma base.

@@ -1,4 +1,10 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  INestApplication,
+  Req,
+  ValidationPipe,
+} from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -17,9 +23,24 @@ import { USER_ROLE } from '../users/constants/user_role.enum';
 import { User } from '../users/entities/user.entity';
 import { UserService } from '../users/user.service';
 import { AuthController } from './auth.controller';
-import { AuthGuard } from './auth.guard';
+import { AuthGuard, AuthenticatedRequest } from './auth.guard';
 import { AuthService } from './auth.service';
+import { Public } from './decorators/public.decorator';
 import { LoginOutputDto } from './dto/login-output.dto';
+
+@Controller('probe')
+class ProbeController {
+  @Get('protected')
+  protectedRoute(@Req() req: AuthenticatedRequest) {
+    return { userId: req.user?.id ?? null };
+  }
+
+  @Public()
+  @Get('public')
+  publicRoute(@Req() req: AuthenticatedRequest) {
+    return { userId: req.user?.id ?? null };
+  }
+}
 
 describe('Auth over HTTP', () => {
   const staffPassword = 'Staff-Secret-123';
@@ -54,7 +75,7 @@ describe('Auth over HTTP', () => {
         LoggerModule.forRoot({ pinoHttp }),
         JwtModule.register({ secret: process.env.JWT_SECRET }),
       ],
-      controllers: [AuthController],
+      controllers: [AuthController, ProbeController],
       providers: [
         AuthService,
         UserService,
@@ -120,6 +141,40 @@ describe('Auth over HTTP', () => {
 
     expect(res.status).toBe(200);
     expect((res.body as LoginOutputDto).userInfo.id).toBe(staff.id);
+  });
+
+  it('accepts an access token as a session', async () => {
+    const { accessToken } = await login();
+
+    for (const path of ['/probe/protected', '/probe/public']) {
+      const res = await http()
+        .get(path)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ userId: staff.id });
+    }
+  });
+
+  it('rejects a refresh token on a protected route', async () => {
+    const { refreshToken } = await login();
+
+    const res = await http()
+      .get('/probe/protected')
+      .set('Authorization', `Bearer ${refreshToken}`);
+
+    expect(res.status).toBe(401);
+  });
+
+  it('does not identify the user of a refresh token on a public route', async () => {
+    const { refreshToken } = await login();
+
+    const res = await http()
+      .get('/probe/public')
+      .set('Authorization', `Bearer ${refreshToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ userId: null });
   });
 
   it('keeps the password out of the logs when creating a user', async () => {

@@ -19,6 +19,7 @@ import { CatalogService } from '../catalog/entities/catalog-service.entity';
 import { AppDataSource as ds } from '../config/database/data-source';
 import { OperationalRule } from '../operational-rules/entities/operational-rule.entity';
 import { OperationalRulesResolver } from '../operational-rules/operational-rules.resolver';
+import { TOKEN_TYPE } from '../common/types/token-type';
 import { TokenService } from '../tokens/token.service';
 import { QuoteFollowUp } from './entities/quote-follow-up.entity';
 import { Quote } from './entities/quote.entity';
@@ -58,7 +59,7 @@ describe('Quoter quotes over HTTP', () => {
               t === 'good'
                 ? Promise.resolve()
                 : Promise.reject(new UnauthorizedException()),
-            decodeToken: () => ({ id: userId }),
+            decodeToken: () => ({ id: userId, type: TOKEN_TYPE.ACCESS }),
           },
         },
         { provide: APP_GUARD, useClass: AuthGuard },

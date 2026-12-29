@@ -5,15 +5,15 @@ meta {
 }
 
 put {
-  url: https://uljzbxuxzknilubykrlw.supabase.co/storage/v1/object/upload/sign/local/5/face_photos/1237ba60-fc4b-4a85-9d5e-b99dfd92a9a2_face1.webp?token=eyJraWQiOiJzdG9yYWdlLXVybC1zaWduaW5nLWtleV8zZDNhMDZjMC1iMGEwLTQ0OTAtYTcxOS0xMjVlZDc4NDFkZWIiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJsb2NhbC81L2ZhY2VfcGhvdG9zLzEyMzdiYTYwLWZjNGItNGE4NS05ZDVlLWI5OWRmZDkyYTlhMl9mYWNlMS53ZWJwIiwidXBzZXJ0IjpmYWxzZSwiaWF0IjoxNzcwMzMzMjk4LCJleHAiOjE3NzAzNDA0OTh9.gJM7UEZKi68bqn70W6H_4ET_-DWzhzKAWOQjbQFm6fY
+  url: {{prep_signed_url}}
   body: none
   auth: inherit
 }
 
-params:query {
-  token: eyJraWQiOiJzdG9yYWdlLXVybC1zaWduaW5nLWtleV8zZDNhMDZjMC1iMGEwLTQ0OTAtYTcxOS0xMjVlZDc4NDFkZWIiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJsb2NhbC81L2ZhY2VfcGhvdG9zLzEyMzdiYTYwLWZjNGItNGE4NS05ZDVlLWI5OWRmZDkyYTlhMl9mYWNlMS53ZWJwIiwidXBzZXJ0IjpmYWxzZSwiaWF0IjoxNzcwMzMzMjk4LCJleHAiOjE3NzAzNDA0OTh9.gJM7UEZKi68bqn70W6H_4ET_-DWzhzKAWOQjbQFm6fY
-}
-
 settings {
   encodeUrl: true
+}
+
+docs {
+  prep_signed_url es la URL firmada que devuelve la solicitud de subida. Vence, así que no se guarda en el repositorio.
 }

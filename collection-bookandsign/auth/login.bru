@@ -17,6 +17,11 @@ body:json {
   }
 }
 
+vars:post-response {
+  token: res.body.accessAndRefreshToken.accessToken
+  refresh_token: res.body.accessAndRefreshToken.refreshToken
+}
+
 settings {
   encodeUrl: true
   timeout: 0
@@ -24,4 +29,5 @@ settings {
 
 docs {
   Define STAFF_EMAIL y STAFF_PASSWORD en collection-bookandsign/.env (ignorado por git).
+  La respuesta guarda token y refresh_token en memoria para las demás solicitudes.
 }

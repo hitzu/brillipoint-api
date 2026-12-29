@@ -14,6 +14,7 @@ import { CatalogServicesService } from '../catalog/catalog-services.service';
 import { CatalogProduct } from '../catalog/entities/catalog-product.entity';
 import { CatalogService } from '../catalog/entities/catalog-service.entity';
 import { AppDataSource as ds } from '../config/database/data-source';
+import { TOKEN_TYPE } from '../common/types/token-type';
 import { TokenService } from '../tokens/token.service';
 import { QuoteTemplate } from './entities/quote-template.entity';
 import { QuoterPromotion } from './entities/quoter-promotion.entity';
@@ -52,7 +53,7 @@ describe('Deleting quote templates over HTTP', () => {
               t === 'good'
                 ? Promise.resolve()
                 : Promise.reject(new UnauthorizedException()),
-            decodeToken: () => ({}),
+            decodeToken: () => ({ type: TOKEN_TYPE.ACCESS }),
           },
         },
         { provide: APP_GUARD, useClass: AuthGuard },

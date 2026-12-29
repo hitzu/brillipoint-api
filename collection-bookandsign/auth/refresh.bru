@@ -16,8 +16,9 @@ body:json {
   }
 }
 
-vars:pre-request {
-  refresh_token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsImVtYWlsIjoicm9iZXJ0LnRvcnJlcy5sb3BlekBnbWFpbC5jb20iLCJ0eXBlIjoicmVmcmVzaCIsImlkIjoyLCJqdGkiOiJiNTY4OWY1OC03NjVjLTRiYzktYTIwZC1mOWM5OGE0MjVlOTciLCJpYXQiOjE3NzE4NjQ0NzQsImV4cCI6MTgwMzQwMDQ3NH0.BVYF3Sp4legmQUnhgpF3qlCwDuHUyCkfcZku_xbXiMM
+vars:post-response {
+  token: res.body.accessAndRefreshToken.accessToken
+  refresh_token: res.body.accessAndRefreshToken.refreshToken
 }
 
 settings {
@@ -27,5 +28,5 @@ settings {
 
 docs {
   Valida el refresh token y devuelve nuevos access y refresh tokens.
-  Obtén refresh_token del response del login.
+  Usa el refresh_token que guardó el login y guarda los tokens nuevos.
 }
