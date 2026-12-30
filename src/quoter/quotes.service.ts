@@ -14,6 +14,7 @@ import { CatalogProductsService } from '../catalog/catalog-products.service';
 import { CatalogServicesService } from '../catalog/catalog-services.service';
 import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
 import { Contract } from '../contracts/entities/contract.entity';
+import { transportColumns } from '../contracts/transport';
 import { OperationalRulesResolver } from '../operational-rules/operational-rules.resolver';
 import { calculateQuote } from './calculate-quote';
 import { CatalogSnapshot, readCatalog } from './catalog-snapshot';
@@ -50,6 +51,18 @@ type Sold = {
 
 const invalidItem = () =>
   new BadRequestException(EXCEPTION_RESPONSE.QUOTE_ITEM_INVALID);
+
+/** Leaving the status out keeps the stored transport. */
+const quoteTransport = ({
+  transportStatus,
+  transportAmount,
+}: Pick<UpdateQuoteDto, 'transportStatus' | 'transportAmount'>) => {
+  const transport = transportColumns(
+    transportStatus ?? undefined,
+    transportAmount ?? undefined,
+  );
+  return transportStatus ? transport : {};
+};
 
 @Injectable()
 export class QuotesService {
@@ -306,8 +319,10 @@ export class QuotesService {
     ) {
       throw new BadRequestException(EXCEPTION_RESPONSE.QUOTE_SCHEDULE_INVALID);
     }
+    const transport = quoteTransport(dto);
     await this.assertBrandExists(dto.brandId);
     return {
+      ...transport,
       brandId: dto.brandId,
       // Undefined leaves the stored source alone.
       leadSource: dto.leadSource ?? undefined,

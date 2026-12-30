@@ -38,6 +38,7 @@ import { ContractSlot } from './entities/contract-slot.entity';
 import { Contract } from './entities/contract.entity';
 import { CONTRACT_ORIGIN } from './types/contract-origin.types';
 import { CONTRACT_STATUS } from './types/contract-status.types';
+import { CONTRACT_TRANSPORT_STATUS } from './types/contract-transport-status.types';
 import { PAYMENT_METHOD } from './types/payment-method.types';
 
 describe('quoter contract lifecycle', () => {
@@ -263,6 +264,41 @@ describe('quoter contract lifecycle', () => {
     expect(detail.bookings).toHaveLength(1);
     await expect(sell()).resolves.toEqual(expect.any(Number));
   });
+
+  it.each([
+    [CONTRACT_TRANSPORT_STATUS.INCLUDED, null, 3150],
+    [CONTRACT_TRANSPORT_STATUS.QUOTED, 450.5, 3600.5],
+  ])(
+    'a sold quote with transport %s owes it on top of the total',
+    async (transportStatus, transportAmount, balanceDue) => {
+      // Arrange
+      const quote = await quotes.create({
+        brandId: brand.id,
+        leadSource: 'instagram',
+        customerName: 'Ana López',
+        customerPhone: '5512345678',
+        eventDate: '2027-03-20',
+        startTime: '10:00',
+        endTime: '14:00',
+        transportStatus,
+        transportAmount,
+        items: [{ serviceId, quantity: 1, unitPrice: 4150 }],
+      });
+
+      // Act
+      const { id } = await confirm.confirm({
+        confirmationKey: randomUUID(),
+        userId,
+        quoteId: quote.id,
+        deposit: { amount: 1000, method: PAYMENT_METHOD.CASH },
+      });
+
+      // Assert
+      const detail = await contracts.getDetail(id);
+      expect(detail.contract.total).toBe(4150);
+      expect(detail.balanceDue).toBe(balanceDue);
+    },
+  );
 
   it('keeps the date on the cancelled contract in the list', async () => {
     const id = await sell();

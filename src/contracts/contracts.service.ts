@@ -29,6 +29,7 @@ import { UpdateItemDto } from './dto/update-item.dto';
 import { CONTRACT_STATUS } from './types/contract-status.types';
 import { CONTRACT_ORIGIN } from './types/contract-origin.types';
 import { isCancelledSale } from './cancelled-sale';
+import { transportColumns } from './transport';
 import { assertAgendaFree, lockAgenda } from '../bookings/agenda';
 import { CONTRACT_TRANSPORT_STATUS } from './types/contract-transport-status.types';
 import { UpdateTransportDto } from './dto/update-transport.dto';
@@ -710,19 +711,10 @@ export class ContractsService {
     if (contract.status === CONTRACT_STATUS.CANCELLED) {
       throw new ConflictException('Contract is cancelled');
     }
-    const isQuoted = dto.status === CONTRACT_TRANSPORT_STATUS.QUOTED;
-    if (isQuoted && !(dto.amount && dto.amount > 0)) {
-      throw new BadRequestException(
-        'amount must be greater than 0 when transport is quoted',
-      );
-    }
-    if (!isQuoted && dto.amount !== undefined) {
-      throw new BadRequestException('amount is only allowed when quoted');
-    }
+    const transport = transportColumns(dto.status, dto.amount);
     await this.contractsRepository.update(contractId, {
-      transportStatus: dto.status,
-      transportAmount: isQuoted ? dto.amount : null,
-      transportQuotedAt: isQuoted ? new Date() : null,
+      ...transport,
+      transportQuotedAt: transport.transportAmount ? new Date() : null,
     });
     return await this.getDetail(contractId);
   }

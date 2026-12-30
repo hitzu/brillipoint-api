@@ -449,6 +449,47 @@ describe('contract confirmation', () => {
     expect(await sourceOf(sale)).toBe('expo');
   });
 
+  const transportOf = async ({ id }: { id: number }) => {
+    const { transportStatus, transportAmount, transportQuotedAt } = await ds
+      .getRepository(Contract)
+      .findOneByOrFail({ id });
+    return { transportStatus, transportAmount, transportQuotedAt };
+  };
+
+  it.each([
+    [{}, 'pending_quote', null],
+    [{ transportStatus: 'included' }, 'included', null],
+    [{ transportStatus: 'quoted', transportAmount: 450.5 }, 'quoted', 450.5],
+  ])(
+    'sells a quote with transport %j as offered',
+    async (transport, transportStatus, transportAmount) => {
+      // Arrange
+      const quote = await createQuote(transport);
+
+      // Act
+      const sale = await confirm.confirm(fromQuote(quote.id));
+
+      // Assert
+      expect(await transportOf(sale)).toEqual({
+        transportStatus,
+        transportAmount,
+        transportQuotedAt: transportAmount ? (expect.any(Date) as Date) : null,
+      });
+    },
+  );
+
+  it('leaves the transport of a direct sale pending', async () => {
+    // Act
+    const sale = await confirm.confirm(direct());
+
+    // Assert
+    expect(await transportOf(sale)).toEqual({
+      transportStatus: 'pending_quote',
+      transportAmount: null,
+      transportQuotedAt: null,
+    });
+  });
+
   it('freezes a converted quote', async () => {
     const quote = await createQuote();
     await confirm.confirm(fromQuote(quote.id));

@@ -10,6 +10,7 @@ import {
 import { Brand } from '../../brands/entities/brand.entity';
 import { decimalTransformer } from '../../catalog/entities/decimal-transformer';
 import { BaseTimeEntity } from '../../common/entities/base-time.entity';
+import { CONTRACT_TRANSPORT_STATUS } from '../../contracts/types/contract-transport-status.types';
 import type { Adjustment } from '../calculate-quote';
 import { LEAD_SOURCES, type LeadSource } from '../lead-tracking';
 import type { QuoteFollowUp } from './quote-follow-up.entity';
@@ -93,6 +94,25 @@ export class Quote extends BaseTimeEntity {
     transformer: decimalTransformer,
   })
   total!: number;
+
+  @Column('enum', {
+    name: 'transport_status',
+    enum: CONTRACT_TRANSPORT_STATUS,
+    enumName: 'quote_transport_status',
+    default: CONTRACT_TRANSPORT_STATUS.PENDING_QUOTE,
+  })
+  transportStatus: CONTRACT_TRANSPORT_STATUS =
+    CONTRACT_TRANSPORT_STATUS.PENDING_QUOTE;
+
+  /** Approximate, and never part of `total`. Only set when quoted. */
+  @Column('numeric', {
+    name: 'transport_amount',
+    precision: 18,
+    scale: 2,
+    transformer: decimalTransformer,
+    nullable: true,
+  })
+  transportAmount: number | null = null;
 
   @ManyToOne(() => Brand, { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'brand_id' })

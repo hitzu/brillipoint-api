@@ -100,6 +100,9 @@ export class ConfirmContractService {
         quoteId: quote?.id ?? null,
         // Only the expo sells without a quote.
         leadSource: quote ? quote.leadSource : 'expo',
+        transportStatus: quote?.transportStatus,
+        transportAmount: quote?.transportAmount,
+        transportQuotedAt: quote?.transportAmount ? new Date() : null,
         confirmationKey: dto.confirmationKey,
       }),
     );

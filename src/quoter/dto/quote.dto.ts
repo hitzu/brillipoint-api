@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
+  IsEnum,
   IsIn,
   IsInt,
   IsISO8601,
@@ -19,6 +20,7 @@ import {
 } from 'class-validator';
 
 import { ServiceComponentInputDto } from '../../catalog/dto/service-component-input.dto';
+import { CONTRACT_TRANSPORT_STATUS } from '../../contracts/types/contract-transport-status.types';
 import {
   FOLLOW_UP_REASONS,
   type FollowUpReason,
@@ -140,6 +142,18 @@ abstract class QuoteFieldsDto {
   @IsOptional()
   @Matches(TIME)
   endTime?: string | null;
+
+  // Leaving it out keeps the stored transport; a new quote starts pending.
+  @IsOptional()
+  @IsEnum(CONTRACT_TRANSPORT_STATUS)
+  transportStatus?: CONTRACT_TRANSPORT_STATUS | null;
+
+  // Required when quoted, and only accepted then.
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000_000)
+  transportAmount?: number | null;
 
   @IsOptional()
   @IsArray()

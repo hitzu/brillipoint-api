@@ -49,6 +49,8 @@ export const toQuoteDto = (quote: Quote) => ({
   followUps: (quote.followUps ?? []).map(toFollowUpDto),
   discounts: quote.discounts,
   discountAmounts: quote.discountAmounts,
+  transportStatus: quote.transportStatus,
+  transportAmount: quote.transportAmount,
   initial: quote.initial,
   savings: quote.savings,
   items: byPosition(quote.items).map((item) => ({
@@ -140,6 +142,8 @@ export const toPublicQuoteDto = (quote: Quote, rules: ApplicableRule[]) => {
     initial,
     savings,
     total,
+    transportStatus,
+    transportAmount,
     items,
   } = toQuoteDto(quote);
 
@@ -158,6 +162,8 @@ export const toPublicQuoteDto = (quote: Quote, rules: ApplicableRule[]) => {
     initial,
     savings,
     total,
+    transportStatus,
+    transportAmount,
     rules: toPublicRules(rules),
   };
 };

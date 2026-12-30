@@ -13,6 +13,7 @@ import { CatalogService } from '../catalog/entities/catalog-service.entity';
 import { AppDataSource as TestDataSource } from '../config/database/data-source';
 import { EXCEPTION_RESPONSE } from '../config/errors/exception-response.config';
 import { Contract } from '../contracts/entities/contract.entity';
+import { CONTRACT_TRANSPORT_STATUS } from '../contracts/types/contract-transport-status.types';
 import { OperationalRule } from '../operational-rules/entities/operational-rule.entity';
 import { RuleCategory } from '../operational-rules/entities/rule-category.entity';
 import { RuleService } from '../operational-rules/entities/rule-service.entity';
@@ -728,6 +729,140 @@ describe('Quoter quotes', () => {
 
       // Assert
       expect(edited.leadSource).toBeNull();
+    });
+  });
+
+  describe('transport', () => {
+    const { INCLUDED, PENDING_QUOTE, QUOTED } = CONTRACT_TRANSPORT_STATUS;
+    type Transport = Pick<
+      UpdateQuoteDto,
+      'transportStatus' | 'transportAmount'
+    >;
+    const body = async (transport: Transport) => {
+      const { album } = await seedCatalog();
+      return {
+        brandId: brand.id,
+        leadSource: 'instagram' as const,
+        customerName: 'Ana López',
+        items: [{ productId: album.id, quantity: 1, unitPrice: 500 }],
+        ...transport,
+      };
+    };
+    const quoted = { transportStatus: QUOTED, transportAmount: 450.5 };
+
+    it('starts pending, without an amount', async () => {
+      // Act
+      const created = await quotes.create(await body({}));
+
+      // Assert
+      expect(created).toMatchObject({
+        transportStatus: PENDING_QUOTE,
+        transportAmount: null,
+      });
+    });
+
+    it.each([
+      [{ transportStatus: INCLUDED }, INCLUDED, null],
+      [quoted, QUOTED, 450.5],
+    ])(
+      'returns %j in the detail and the link, outside the total',
+      async (transport, transportStatus, transportAmount) => {
+        // Act
+        const created = await quotes.create(await body(transport));
+
+        // Assert
+        const expected = { transportStatus, transportAmount, total: 500 };
+        expect(await quotes.findOne(created.id)).toMatchObject(expected);
+        expect(await quotes.findPublic(created.token)).toMatchObject(expected);
+      },
+    );
+
+    it.each([
+      [{}, quoted],
+      [{ transportStatus: null, transportAmount: null }, quoted],
+      [
+        { transportStatus: INCLUDED },
+        { transportStatus: INCLUDED, transportAmount: null },
+      ],
+      [
+        { transportStatus: PENDING_QUOTE },
+        { transportStatus: PENDING_QUOTE, transportAmount: null },
+      ],
+      [
+        { transportStatus: QUOTED, transportAmount: 600 },
+        { transportStatus: QUOTED, transportAmount: 600 },
+      ],
+    ])(
+      'a quoted one edited with %j ends as %j',
+      async (transport, expected) => {
+        // Arrange
+        const dto = await body(quoted);
+        const { id } = await quotes.create(dto);
+
+        // Act
+        const edited = await quotes.update(id, {
+          brandId: dto.brandId,
+          customerName: dto.customerName,
+          items: dto.items,
+          ...transport,
+        });
+
+        // Assert
+        expect(edited).toMatchObject(expected);
+      },
+    );
+
+    it.each([
+      { transportStatus: QUOTED },
+      { transportStatus: QUOTED, transportAmount: null },
+      { transportStatus: QUOTED, transportAmount: 0 },
+      { transportStatus: INCLUDED, transportAmount: 450 },
+      { transportStatus: PENDING_QUOTE, transportAmount: 450 },
+      { transportAmount: 450 },
+    ])('rejects %j when creating and editing', async (transport) => {
+      // Arrange
+      const dto = await body({});
+      const { id } = await quotes.create(dto);
+      const wrong = { ...dto, ...transport };
+
+      // Act and assert
+      await expect(quotes.create(wrong)).rejects.toThrow(BadRequestException);
+      await expect(quotes.update(id, wrong)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(await quotes.findAll()).toHaveLength(1);
+      expect(await quotes.findOne(id)).toMatchObject({
+        transportStatus: PENDING_QUOTE,
+        transportAmount: null,
+      });
+    });
+
+    it.each([
+      [{ transportStatus: 'free' }, 'transportStatus'],
+      [{ transportAmount: -1 }, 'transportAmount'],
+      [{ transportAmount: 0.001 }, 'transportAmount'],
+      [{ transportAmount: '450' }, 'transportAmount'],
+    ])('does not accept %j', async (transport, field) => {
+      // Arrange
+      const input = {
+        brandId: 1,
+        leadSource: 'instagram',
+        customerName: 'Ana',
+        items: [{ productId: 1, quantity: 1, unitPrice: 0 }],
+        ...transport,
+      };
+
+      // Act
+      const errors = await Promise.all([
+        validate(plainToInstance(CreateQuoteDto, input)),
+        validate(plainToInstance(UpdateQuoteDto, input)),
+      ]);
+
+      // Assert
+      expect(errors.map((rows) => rows.map((row) => row.property))).toEqual([
+        [field],
+        [field],
+      ]);
     });
   });
 
