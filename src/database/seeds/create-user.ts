@@ -25,7 +25,7 @@ export function assertCreateUserTarget(
   assertLocalTarget(target);
 }
 
-function readTarget(): LocalTarget {
+export function readTarget(): LocalTarget {
   const stage = process.env.NODE_ENV || 'local';
   const options = AppDataSource.options as PostgresConnectionOptions;
   if (options.url) {
